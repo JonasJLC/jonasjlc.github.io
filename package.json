@@ -14,7 +14,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/sitemap": "^3.7.6",
     "@emnapi/runtime": "^1.11.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "astro": "^7.4.13",
     "typescript": "^6.0.3"
