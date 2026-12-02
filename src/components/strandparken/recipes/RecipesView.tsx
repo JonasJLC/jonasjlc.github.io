@@ -1,8 +1,9 @@
-import { Plus } from 'lucide-react';
+import { Plus, Star } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { filterRecipes, tagsInUse } from '../lib/recipes/filter';
 import { smallPhotoUrl, type Recipe } from '../lib/recipes/model';
 import { categoryName, placeholderFor } from '../lib/recipes/placeholder';
+import { useFavorites } from '../lib/recipes/favorites';
 import { useRecipes } from '../lib/recipes/use-recipes';
 import { runBackfill, useRunningPhotoJobs } from '../lib/recipes/photo-jobs';
 import { catalog, dinnerCategoryId } from '../lib/ideas/model';
@@ -33,14 +34,17 @@ function minutesLabel(r: Recipe) {
   return r.total_minutes ? `${r.total_minutes} min` : `${r.base_servings} pers.`;
 }
 
-function RecipeCard({ recipe, category, photo, pending }: { recipe: Recipe; category: string | null; photo?: string; pending?: boolean }) {
+function RecipeCard({ recipe, category, photo, pending, favorite }: { recipe: Recipe; category: string | null; photo?: string; pending?: boolean; favorite?: boolean }) {
   return (
     <a href={`#opskrifter/${recipe.id}`} className="block overflow-hidden rounded-sp-row bg-sp-surface active:bg-sp-track">
       <div className="sp-photo-card">
         <DishImage shape="cover" src={photo} name={recipe.title} placeholder={placeholderFor({ title: recipe.title, category, tags: recipe.tags })} pending={pending} />
       </div>
       <div className="p-3">
-        <p className="sp-body-strong line-clamp-2 min-h-11">{recipe.title}</p>
+        <p className="sp-body-strong line-clamp-2 min-h-11">
+          {favorite && <><Icon icon={Star} size={16} fill="currentColor" className="mr-1 inline align-[-2px] text-sp-primary" /><span className="sr-only">Favorit: </span></>}
+          {recipe.title}
+        </p>
         <p className="sp-caption text-sp-muted">{minutesLabel(recipe)}</p>
       </div>
     </a>
@@ -62,6 +66,8 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
   const { state, reload, retry } = useRecipes();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const { favorites, toggleFavorite } = useFavorites(householdId);
   const [query, setQuery] = useState('');
   const [segment, setSegment] = useState('alle');
   const [ideaQuery, setIdeaQuery] = useState('');
@@ -70,7 +76,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
   const ideasState = useIdeas();
   const fetching = useRunningPhotoJobs();
   const recipes = state.status === 'ready' ? state.recipes : [];
-  const shown = useMemo(() => filterRecipes(recipes, { categoryId, tag, query }), [recipes, categoryId, tag, query]);
+  const shown = useMemo(() => filterRecipes(recipes, { categoryId, tag, query, favorites, onlyFavorites }), [recipes, categoryId, tag, query, favorites, onlyFavorites]);
   const tags = useMemo(() => tagsInUse(recipes), [recipes]);
 
   // Once per session: recipes with a link but no photo are tried once (Idé 1). Module-level flag, so remounting does nothing.
@@ -105,7 +111,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
       );
     }
     if (second === 'rediger') return <RecipeEditor householdId={householdId} recipe={recipe} categories={ready.categories} photos={ready.photos} onSaved={reload} />;
-    return <RecipeDetail key={recipe.id} householdId={householdId} recipe={recipe} category={ready.categories.find((c) => c.id === recipe.category_id)?.name ?? null} photo={recipe.image_path ? ready.photos[recipe.image_path] : undefined} pending={fetching.has(recipe.id)} onChanged={reload} />;
+    return <RecipeDetail key={recipe.id} householdId={householdId} recipe={recipe} category={ready.categories.find((c) => c.id === recipe.category_id)?.name ?? null} photo={recipe.image_path ? ready.photos[recipe.image_path] : undefined} pending={fetching.has(recipe.id)} onChanged={reload} favorite={favorites.has(recipe.id)} onToggleFavorite={() => toggleFavorite(recipe.id)} />;
   }
 
   return (
@@ -134,6 +140,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
             <Field label="Søg i opskrifter" type="search" placeholder="Søg på navn, tag eller ingrediens" value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="-mx-sp-page-x flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Kategori">
               <Chip selected={categoryId === null} onClick={() => setCategoryId(null)}>Alle</Chip>
+              <Chip selected={onlyFavorites} onClick={() => setOnlyFavorites(!onlyFavorites)}>Favoritter</Chip>
               {ready.categories.map((c) => (
                 <Chip key={c.id} selected={categoryId === c.id} onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}>{c.name}</Chip>
               ))}
@@ -146,12 +153,12 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
               </div>
             )}
             {shown.length === 0 ? (
-              <p role="status" className="sp-body text-sp-muted">Ingen opskrifter passer. Prøv at fjerne et filter.</p>
+              <p role="status" className="sp-body text-sp-muted">{onlyFavorites && favorites.size === 0 ? 'Ingen favoritter endnu. Åbn en opskrift og tryk på stjernen.' : 'Ingen opskrifter passer. Prøv at fjerne et filter.'}</p>
             ) : (
               <ul className="grid grid-cols-2 gap-sp-gap-grid" aria-label="Opskrifter">
                 {shown.map((r) => (
                   <li key={r.id}>
-                    <RecipeCard recipe={r} category={categoryName(ready.categories, r.category_id)} photo={smallPhotoUrl(ready.photos, r.thumb_path, r.image_path)} pending={fetching.has(r.id)} />
+                    <RecipeCard recipe={r} category={categoryName(ready.categories, r.category_id)} photo={smallPhotoUrl(ready.photos, r.thumb_path, r.image_path)} pending={fetching.has(r.id)} favorite={favorites.has(r.id)} />
                   </li>
                 ))}
               </ul>
