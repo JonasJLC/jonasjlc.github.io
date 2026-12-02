@@ -116,6 +116,15 @@ test('every word must match, case does not matter, filters combine', () => {
   assert.deepEqual(filterRecipes(all, { categoryId: 'c2', tag: 'hurtig', query: '' }).map((r) => r.title), ['Brød']);
 });
 
+test('favourites are listed first and can be the only ones shown', () => {
+  const [lasagne, bread, pudding] = filterRecipes(all, none);
+  const favorites = new Set([pudding.id]);
+  assert.deepEqual(filterRecipes(all, { ...none, favorites }).map((r) => r.title), ['Rødgrød', 'Lasagne', 'Brød']);
+  assert.deepEqual(filterRecipes(all, { ...none, favorites, onlyFavorites: true }).map((r) => r.title), ['Rødgrød']);
+  assert.deepEqual(filterRecipes(all, { ...none, favorites: new Set(), onlyFavorites: true }), []);
+  assert.deepEqual(filterRecipes(all, { ...none, favorites: new Set() }).map((r) => r.id), [lasagne.id, bread.id, pudding.id]);
+});
+
 test('tags in use are counted without archived recipes', () => {
   assert.deepEqual(tagsInUse([...all, recipe({ title: 'x', archived_at: 'y', tags: ['skjult'] })]), ['hurtig', 'bagning']);
 });
