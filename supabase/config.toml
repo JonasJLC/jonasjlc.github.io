@@ -59,6 +59,10 @@ verify_jwt = false
 [functions.recipe-image]
 verify_jwt = false
 
+# Recipe ideas from Valdemarsro's search for chosen ingredients (Opskrifter). Outbound network; no AI, no secrets.
+[functions.recipe-search]
+verify_jwt = false
+
 # AI dinner suggestion for an empty day (slice 2.2).
 [functions.meal-suggest]
 verify_jwt = false

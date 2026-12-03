@@ -19,6 +19,7 @@ import { Chip } from '../ui/chip';
 import { DishImage } from '../ui/dish-image';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
+import { FindRecipes } from './FindRecipes';
 import { RecipeDetail } from './RecipeDetail';
 import { RecipeEditor } from './RecipeEditor';
 
@@ -116,7 +117,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
         </Button>
       </header>
 
-      <SegmentedControl aria-label="Visning" value={segment} onValueChange={setSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'ideer', label: 'Aftensmadsidéer' }]}>
+      <SegmentedControl aria-label="Visning" value={segment} onValueChange={setSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'ideer', label: 'Aftensmadsidéer' }, { value: 'find', label: 'Find nye' }]}>
         <SegmentedPanel value="alle" className="flex flex-col gap-sp-gap pt-sp-gap">
         {state.status === 'loading' && <Skeleton />}
         {state.status === 'error' && <ErrorBlock onRetry={retry} />}
@@ -190,6 +191,10 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
               })()}
             </>
           )}
+          {state.status === 'loading' && <Skeleton />}
+        </SegmentedPanel>
+        <SegmentedPanel value="find" className="flex flex-col gap-sp-gap pt-sp-gap">
+          {ready && <FindRecipes categories={ready.categories} />}
           {state.status === 'loading' && <Skeleton />}
         </SegmentedPanel>
       </SegmentedControl>
