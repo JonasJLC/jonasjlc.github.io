@@ -42,7 +42,7 @@ function RecipeCard({ recipe, category, photo, pending, favorite }: { recipe: Re
       </div>
       <div className="p-3">
         <p className="sp-body-strong line-clamp-2 min-h-11">
-          {favorite && <><Icon icon={Star} size={16} fill="currentColor" className="mr-1 inline align-[-2px] text-sp-primary" /><span className="sr-only">Favorit: </span></>}
+          {favorite && <><Icon icon={Star} size={16} fill="currentColor" className="mr-1 inline align-text-bottom text-sp-primary" /><span className="sr-only">Favorit: </span></>}
           {recipe.title}
         </p>
         <p className="sp-caption text-sp-muted">{minutesLabel(recipe)}</p>
