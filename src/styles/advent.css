@@ -1,0 +1,11 @@
+.gave-hero--plain { min-height: 420px; height: 55svh; background: #30372f; }
+.gave-hero--plain::after { display: none; }
+.advent-details { display: grid; gap: 0; margin: 20px 0 8px; }
+.advent-details div { display: grid; grid-template-columns: 110px 1fr; gap: 24px; padding: 18px 0; border-top: 1px solid #b7b8ad; line-height: 1.6; }
+.advent-details div:last-child { border-bottom: 1px solid #b7b8ad; }
+.advent-details dt { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; }
+.advent-details dd { margin: 0; color: #4c5048; overflow-wrap: anywhere; }
+.advent-note { color: #4c5048; line-height: 1.7; margin: 0 0 12px; }
+@media (max-width: 520px) {
+  .advent-details div { grid-template-columns: 1fr; gap: 4px; }
+}
