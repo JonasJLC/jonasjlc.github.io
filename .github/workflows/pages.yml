@@ -53,6 +53,9 @@ jobs:
       - name: Verify gift route
         run: test -s dist/gave/index.html
 
+      - name: Verify advent gift route
+        run: test -s dist/gave/advent/index.html
+
       - name: Verify ferie route
         run: test -s dist/ferie/index.html
 

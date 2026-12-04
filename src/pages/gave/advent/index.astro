@@ -1,0 +1,44 @@
+---
+import '../../../styles/gave.css';
+import '../../../styles/advent.css';
+
+const title = 'En adventsgave til dig';
+const description = 'En lille personlig adventsgave venter.';
+const url = 'https://jonasjlc.github.io/gave/advent/';
+---
+
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#eae9e4" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="canonical" href={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta name="twitter:card" content="summary" />
+    <title>{title}</title>
+    <link rel="icon" href="/assets/avatar.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main id="gave-app">
+      <section class="gave-shell" aria-labelledby="gave-title">
+        <p class="gave-kicker">FORTROLIG</p>
+        <h1 id="gave-title">En adventsgave til dig</h1>
+        <p>Åbn gaven i en browser med JavaScript slået til.</p>
+      </section>
+    </main>
+    <noscript>
+      <div class="gave-noscript">
+        <p>Gaven bliver bedst med JavaScript slået til. Prøv igen i en browser, hvor det er tilladt.</p>
+      </div>
+    </noscript>
+    <script>
+      import '../../../scripts/advent';
+    </script>
+  </body>
+</html>

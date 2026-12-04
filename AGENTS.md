@@ -6,6 +6,8 @@ This is a static Astro 7 site deployed to GitHub Pages from `main`. Read `README
 
 The public landing page is `src/pages/index.astro`; its editable content is `src/content/site.ts`. Shared components and styles are in `src/components/` and `src/styles/`. The private gift reveal is `src/pages/gave/index.astro`, with editable content in `src/content/gift.ts`, browser behavior in `src/scripts/gave.ts`, and page-specific styling in `src/styles/gave.css`.
 
+The advent gift reveal is `src/pages/gave/advent/index.astro` at `/gave/advent/`, with content in `src/content/advent.ts`, behaviour in `src/scripts/advent.ts` (a copy of `gave.ts`, so keep fixes in sync) and styles in `src/styles/advent.css`. It is unlisted like `/gave/`.
+
 The Ferieplan app lives at `/ferie/`: page in `src/pages/ferie/index.astro`, React code in `src/components/ferie/`, styles in `src/styles/ferie.css`. It is unlisted (noindex) and must not be linked from the homepage unless asked.
 
 The Strandparken household app lives at `/strandparken/`: page in `src/pages/strandparken/index.astro`, React code in `src/components/strandparken/`, styles and design tokens in `src/styles/strandparken.css` (the only place raw colours, radii, shadows and fonts may appear). It is unlisted (noindex) and must not be linked from the homepage unless asked. Design source of truth: `docs/superpowers/specs/2026-11-12-strandparken-ui-design.md`.
@@ -19,7 +21,7 @@ The Strandparken household app lives at `/strandparken/`: page in `src/pages/str
 - Do not link the public homepage to `/gave/` unless explicitly asked.
 - Do not add frameworks, client islands, runtime dependencies, secrets, private URLs, generated debug output, or unrelated assets. The one exception is `/ferie/`, which is a React island (`src/pages/ferie/index.astro`, `src/components/ferie/`) using Tailwind and shadcn/ui; keep React and Tailwind confined to that route and to `src/styles/ferie.css`. `/strandparken/` is the second exception, built the same way (`src/pages/strandparken/index.astro`, `src/components/strandparken/`, `src/styles/strandparken.css`); React, Tailwind and shadcn/ui stay confined to `/ferie/` and `/strandparken/`. `/ferie/` and `/strandparken/` also use `@supabase/supabase-js`, with one shared client and sign-in in `src/lib/supabase/`; only the public URL and publishable key may be committed (`src/lib/supabase/config.ts`), never a service_role or secret key. Schema changes go in `supabase/migrations/`.
 - Preserve unrelated working-tree changes. Stage only files belonging to the task.
-- Read `.github/workflows/pages.yml` when changing CI; it installs with the frozen lockfile, runs the Astro build, and verifies `dist/gave/index.html`, `dist/ferie/index.html` and `dist/strandparken/index.html`.
+- Read `.github/workflows/pages.yml` when changing CI; it installs with the frozen lockfile, runs the Astro build, and verifies `dist/gave/index.html`, `dist/gave/advent/index.html`, `dist/ferie/index.html` and `dist/strandparken/index.html`.
 
 ## Git and deployment
 

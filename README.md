@@ -10,6 +10,7 @@ Personal site for `jonasjlc`, built with Astro 7 and deployed to GitHub Pages fr
 |---|---|---|
 | `/` | Portfolio and project index | – |
 | `/gave/` | Gift reveal behind a nickname gate | No |
+| `/gave/advent/` | Advent gift reveal (same gate and riddle format) | No |
 | `/ferie/` | Ferieplan, a holiday planner (React) | No, and `noindex` |
 | `/ferie/privatliv/` | Ferieplan privacy policy | No, and `noindex` |
 | `/strandparken/` | Strandparken, a household app (React) | No, and `noindex` |
@@ -55,6 +56,8 @@ Edit `src/content/site.ts` to change the intro, about text, focus items, method 
 | Images | `public/gave/assets/` (sources listed in `SOURCES.md`) |
 
 The gate is a game, not security: the answers and all content ship in the static page. Progress is saved in local storage under `gave-reveal-v2`; if storage is unavailable, it is kept in memory for the visit. “Start forfra” returns to the gate. Images must be local and optimized, and the invitation stays readable if they fail to load.
+
+The advent gift at `/gave/advent/` reuses the gate logic with its own content (`src/content/advent.ts`), script (`src/scripts/advent.ts`), styles (`src/styles/advent.css`) and storage key `advent-reveal-v1`.
 
 ## Ferieplan (`/ferie/`)
 
