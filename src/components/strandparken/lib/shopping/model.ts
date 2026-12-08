@@ -169,7 +169,9 @@ export function mergeRows(
     if (dish && !line.dishes.includes(dish)) line.dishes.push(dish);
   }
   return [...lines.values()].map(({ ing, ...line }) => {
-    const purchase = purchaseFor(ing, line.rows, prefs[line.ingredientKey]);
+    let purchase = purchaseFor(ing, line.rows, prefs[line.ingredientKey]);
+    // Something the person added themselves is something they want to buy: it never drops into "Tjek at I har".
+    if (purchase.pantry && line.rows.some((r) => r.source === 'manual')) purchase = purchaseFor(null, line.rows);
     // A manual item typed without an amount stays without one ("Mælk", not "ca. 1 karton").
     const bare = line.rows.every((r) => r.amount === null && r.source === 'manual');
     const shown = bare && !purchase.pantry ? { ...purchase, amount: null, unit: null, approx: false } : purchase;
