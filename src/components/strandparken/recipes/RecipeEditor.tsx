@@ -180,10 +180,10 @@ export function RecipeEditor({ householdId, recipe, categories, photos, onSaved,
             const bad = problemAt('amount', n) ?? problemAt('ingredient', n);
             return (
               <li key={i.key} className="flex flex-col gap-2 border-t border-sp-line-soft pt-sp-gap first:border-t-0 first:pt-0">
+                <input aria-label={`Navn, ingrediens ${n + 1}`} placeholder="Ingrediens" value={i.name} onChange={(e) => patch({ name: e.target.value })} className={`${input} min-w-0`} autoComplete="off" />
                 <div className="flex gap-2">
-                  <input aria-label={`Mængde, ingrediens ${n + 1}`} inputMode="decimal" placeholder="Mængde" value={i.amount} onChange={(e) => patch({ amount: e.target.value })} className={`${input} w-24 shrink-0`} aria-invalid={!!bad} />
-                  <input aria-label={`Enhed, ingrediens ${n + 1}`} placeholder="Enhed" value={i.unit} onChange={(e) => patch({ unit: e.target.value })} className={`${input} w-24 shrink-0`} />
-                  <input aria-label={`Navn, ingrediens ${n + 1}`} placeholder="Ingrediens" value={i.name} onChange={(e) => patch({ name: e.target.value })} className={`${input} min-w-0 flex-1`} />
+                  <input aria-label={`Mængde, ingrediens ${n + 1}`} inputMode="decimal" placeholder="Mængde" value={i.amount} onChange={(e) => patch({ amount: e.target.value })} className={`${input} min-w-0 flex-1`} aria-invalid={!!bad} />
+                  <input aria-label={`Enhed, ingrediens ${n + 1}`} placeholder="Enhed" value={i.unit} onChange={(e) => patch({ unit: e.target.value })} className={`${input} min-w-0 flex-1`} />
                 </div>
                 <div className="flex items-center gap-2">
                   <input aria-label={`Note, ingrediens ${n + 1}`} placeholder="Note (fx hakket)" value={i.note} onChange={(e) => patch({ note: e.target.value })} className={`${input} min-w-0 flex-1`} />
