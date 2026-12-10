@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { PlanEntry } from '../lib/madplan/model';
 import type { Recipe } from '../lib/recipes/model';
+import type { ShoppingRow } from '../lib/shopping/model';
 import { isEmptyPlan, planGeneration, wantedForRecipe, type Plan, type Wanted } from '../lib/shopping/model';
 import { addRecipeRows, applyPlan, loadGroceryCategories, loadRows } from '../lib/shopping/repo';
 import { Button } from '../ui/button';
 import { notify } from '../ui/toast';
+import { PriceSheet } from './PriceSheet';
 import { ReviewSheet, type ReviewGroup } from './ReviewSheet';
 
 const failed = () => notify('Det lykkedes ikke. Prøv igen.');
@@ -112,6 +114,18 @@ export function AddRecipeButton({ householdId, recipe, persons, className }: { h
     <>
       <Button className={className} disabled={busy} onClick={() => void start()}>Læg på indkøbslisten</Button>
       <ReviewSheet open={groups !== null} groups={groups ?? []} busy={busy} onCancel={() => setGroups(null)} onConfirm={(k) => void confirm(k)} />
+    </>
+  );
+}
+
+/** `Se priser` for the active rows on the list. Renders nothing while there is nothing to price. */
+export function PricesButton({ rows, className }: { rows: readonly ShoppingRow[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!rows.some((r) => r.status === 'active')) return null;
+  return (
+    <>
+      <Button variant="outline" className={className} onClick={() => setOpen(true)}>Se priser</Button>
+      <PriceSheet open={open} rows={rows} onClose={() => setOpen(false)} />
     </>
   );
 }

@@ -400,3 +400,19 @@ html[data-sp-action] { --sp-toast-offset: calc(var(--sp-bar-h) + var(--sp-action
   box-shadow: inset 0 0 0 2px var(--sp-primary);
   background-color: var(--sp-primary-tint);
 }
+
+/* Recipe price estimate (RecipePrice.tsx). Prefix .sp-recipe-price-. */
+.sp-recipe-price-note { margin: 0; }
+.sp-recipe-price { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.sp-recipe-price-trigger { margin-left: -0.5rem; }
+.sp-recipe-price-result { display: flex; flex-direction: column; gap: 0.125rem; transition: opacity 150ms ease; }
+.sp-recipe-price-dim { opacity: 0.5; }
+.sp-recipe-price-per { font-weight: 400; }
+.sp-recipe-price-status:empty { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sp-recipe-price-result { transition: none; }
+}
+
+/* Price sheet in Indkøb (.sp-prices-*): money reads in aligned figures. */
+.sp-prices-total { font-variant-numeric: tabular-nums; }
+.sp-prices-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }

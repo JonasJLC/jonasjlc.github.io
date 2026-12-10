@@ -19,6 +19,7 @@ import { ProgressBar } from '../ui/progress-bar';
 import { notify } from '../ui/toast';
 import { CategoryHeading, CategoryTile } from './CategoryHeading';
 import { ItemSheet } from './ItemSheet';
+import { PricesButton } from './ListButtons';
 import { ShoppingRow } from './ShoppingRow';
 
 /** How long a row ticked on this phone stays in place before it moves to "Købt" (idea 14). Same with reduced motion. */
@@ -105,6 +106,8 @@ export function IndkobView({ householdId, onProgress }: { householdId: string | 
   const { groups, bought } = useMemo(() => groupLines(lines, categories, { doneSeparately: true, settling }), [lines, categories, settling]);
   const { total, done } = counts(lines);
   const ready = state.status === 'ready';
+  // Pantry basics ("Tjek at I har") are not part of the shop, so they are not priced; a filtered view prices what it shows.
+  const priceRows = useMemo(() => lines.filter((l) => !l.pantry).flatMap((l) => l.rows), [lines]);
   // The sheet follows the live line, so a new unit or a tick from the other phone shows at once.
   const openLine = open ? allLines.find((l) => l.key === open.key) ?? open : null;
   const toneOf = (line: Line) => styleFor(line.categoryId ? categories.find((c) => c.id === line.categoryId)?.name : null).tone;
@@ -195,6 +198,8 @@ export function IndkobView({ householdId, onProgress }: { householdId: string | 
           action={{ label: 'Tilføj vare til listen', icon: Plus, onClick: () => void add() }}
         />
       </form>
+
+      {ready && priceRows.length > 0 && <PricesButton rows={priceRows} className="self-start" />}
 
       {(offline || pending > 0) && (
         <p role="status" className="sp-small self-start rounded-sp-pill bg-sp-track px-3 py-1 text-sp-muted">
