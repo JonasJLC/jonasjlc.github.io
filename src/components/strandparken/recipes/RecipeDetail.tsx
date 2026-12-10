@@ -11,6 +11,7 @@ import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { Sheet, SheetContent, SheetHeader, SheetTrigger } from '../ui/sheet';
 import { RecipeActionBar } from './RecipeActionBar';
+import { RecipePrice } from './RecipePrice';
 import { Stepper } from '../ui/stepper';
 import { notify } from '../ui/toast';
 
@@ -134,6 +135,7 @@ export function RecipeDetail({ householdId, recipe, category, photo, pending = f
         </div>
 
         <Stepper value={persons} onChange={setPersons} />
+        <RecipePrice recipe={recipe} persons={persons} />
 
         <SegmentedControl aria-label="Visning" defaultValue="ingredienser" options={[{ value: 'ingredienser', label: 'Ingredienser' }, { value: 'fremgang', label: 'Fremgangsmåde' }]}>
           <SegmentedPanel value="ingredienser" className="pt-sp-gap">
