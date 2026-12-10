@@ -63,6 +63,10 @@ verify_jwt = false
 [functions.recipe-search]
 verify_jwt = false
 
+# Prices a shopping list through the public Doof MCP server (Danish supermarket offers). Outbound network to one fixed host; no AI, no secrets.
+[functions.doof-prices]
+verify_jwt = false
+
 # AI dinner suggestion for an empty day (slice 2.2).
 [functions.meal-suggest]
 verify_jwt = false
