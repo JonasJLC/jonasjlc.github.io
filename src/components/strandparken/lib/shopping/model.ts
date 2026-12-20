@@ -2,7 +2,7 @@ import type { Tables } from '../../../../lib/supabase/database.types.ts';
 import { isLeftover, type PlanEntry } from '../madplan/model.ts';
 import { scaleIngredient } from '../recipes/scale.ts';
 import type { Recipe } from '../recipes/model.ts';
-import { ingredientFor, purchaseFor, type Ingredient, type Purchase } from './purchase.ts';
+import { exactIngredientFor, ingredientFor, purchaseFor, type Ingredient, type Purchase } from './purchase.ts';
 
 export type ShoppingRow = Tables<'sp_shopping_items'>;
 export type GroceryCategory = Tables<'sp_grocery_categories'>;
@@ -148,7 +148,9 @@ export function mergeRows(
   const lines = new Map<string, Draft>();
   for (const row of rows) {
     if (row.status !== 'active' && row.status !== 'checked') continue;
-    const ing = ingredientFor(row.name);
+    // A typed item is matched only by exact table names, so "Syltede agurker" never becomes "Agurk" and is never merged with it.
+    const manual = row.source === 'manual';
+    const ing = manual ? exactIngredientFor(row.name) : ingredientFor(row.name);
     const canonical = row.canonical_name || canonicalName(row.name);
     const key = ing ? ing.key : `?${canonical}|${familyOf(row)}`;
     const dish = row.recipe_id ? dishTitle(row.recipe_id) : null;

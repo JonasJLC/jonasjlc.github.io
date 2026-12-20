@@ -61,6 +61,23 @@ export function ingredientFor(name: string): Ingredient | null {
     const hit = map.get(f);
     if (hit) return hit;
   }
+  return fuzzyIngredient(map, all);
+}
+
+/**
+ * Like `ingredientFor`, but only for names the table lists itself (or a size/quality variant of one): "agurker" is
+ * "agurk", while "syltede agurker" and "E27 pære" are not, so a typed item is never taken for a different product.
+ */
+export function exactIngredientFor(name: string): Ingredient | null {
+  const map = byAlias();
+  for (const f of forms(name)) {
+    const hit = map.get(f);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function fuzzyIngredient(map: Map<string, Ingredient>, all: string[]): Ingredient | null {
   const words = all[all.length - 1].split(' ').filter(Boolean);
   const last = words[words.length - 1];
   if (!last) return null;
