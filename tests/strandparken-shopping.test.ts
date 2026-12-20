@@ -180,3 +180,13 @@ test('free-text dinners and recipes missing from the list produce nothing', () =
   const plan = planGeneration([entry('e1', '2026-11-16', null), entry('e2', '2026-11-17', 'gone')], [pasta], [], cats);
   assert.ok(isEmptyPlan(plan));
 });
+
+test('a typed item keeps its name: no shortening to the ingredient table', () => {
+  const lines = mergeRows([stored({ name: 'E27 pære' }), stored({ name: 'Syltede agurker' }), stored({ name: 'agurk' })]);
+  assert.deepEqual(lines.map((l) => l.name).sort(), ['Agurk', 'E27 pære', 'Syltede agurker']);
+});
+
+test('a typed item that is a known ingredient still merges with it, as one line', () => {
+  const lines = mergeRows([stored({ name: 'agurker', amount: 1 }), stored({ name: 'agurk', amount: 1 })]);
+  assert.equal(lines.length, 1);
+});
