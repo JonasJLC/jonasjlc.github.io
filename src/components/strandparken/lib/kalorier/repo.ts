@@ -1,8 +1,10 @@
 import { getClient } from '../auth';
 import { keyFromPerson, type Person } from '../people';
-import { addEntry, loadEntries, removeEntry } from '../madplan/repo';
-import { type PlanEntry } from '../madplan/model';
+import { addEntry, loadEntries, replaceWithFreeText } from '../madplan/repo';
+import type { Idea } from '../ideas/model';
+import type { Recipe } from '../recipes/model';
 import { dinnerText, kalorierErrorMessage, planDates, type GoalInput, type GoalRow, type Macros } from './model';
+import { reviewChanges, reviewItems, type PlannedDay, type ReviewChange, type ReviewItem } from './review';
 
 export async function loadGoal(person: Person): Promise<GoalRow | null> {
   const c = await getClient();
@@ -22,7 +24,6 @@ export async function saveGoal(householdId: string, person: Person, g: GoalInput
 }
 
 export class PlanError extends Error {}
-export type PlannedDay = { date: string; title: string; kcal: number; protein: number; carbs: number; fat: number };
 
 async function ask(body: Record<string, unknown>): Promise<PlannedDay[]> {
   const c = await getClient();
@@ -39,33 +40,40 @@ async function ask(body: Record<string, unknown>): Promise<PlannedDay[]> {
   return (data as { days: PlannedDay[] }).days;
 }
 
-export type PlanContext = { today: string; target: Macros & { kcal: number }; dislikes: string[]; preferences: string[]; titleOf: (e: PlanEntry) => string };
+export type PlanContext = { today: string; target: Macros & { kcal: number }; dislikes: string[]; preferences: string[] };
+
+/** "Lav madplan": dinners with macros for the empty days of the next seven days, written to Madplan as free text. Returns how many days were written. */
+export async function generateWeek(householdId: string, ctx: PlanContext): Promise<number> {
+  const all = planDates(ctx.today);
+  const planned = new Set((await loadEntries(all[0], all[6])).map((e) => e.date));
+  const dates = all.filter((d) => !planned.has(d));
+  if (dates.length === 0) return 0;
+  const days = await ask({ mode: 'generate', dates, target: ctx.target, existing: [], dislikes: ctx.dislikes, preferences: ctx.preferences });
+  for (const d of days) await addEntry(householdId, d.date, { freeText: dinnerText(d.title, d.kcal, d) });
+  return days.length;
+}
 
 /**
- * "generate": dinners with macros for the empty days of the next seven days. "review": the model goes through every
- * planned dinner and changes the ones that are far from the target. Changed or new dinners are written to Madplan as
- * free-text dinners that carry their kcal and macros. Returns how many days were written.
+ * "Gennemgå": the model goes through the planned dinners (not Rester, Ude at spise or Takeaway) and suggests changes.
+ * Nothing is written here; the person picks which changes to accept and `applyChanges` writes only those.
  */
-export async function planWeek(mode: 'generate' | 'review', householdId: string, ctx: PlanContext): Promise<number> {
+export async function proposeReview(ctx: PlanContext & { recipes: readonly Recipe[]; ideas: readonly Idea[] }): Promise<{ items: ReviewItem[]; changes: ReviewChange[] }> {
   const all = planDates(ctx.today);
-  const entries = await loadEntries(all[0], all[6]);
-  const planned = new Map(entries.map((e) => [e.date, e]));
-  const dates = mode === 'generate' ? all.filter((d) => !planned.has(d)) : all.filter((d) => planned.has(d));
-  if (dates.length === 0) return 0;
+  const items = reviewItems(await loadEntries(all[0], all[6]), ctx.today, ctx.recipes, ctx.ideas);
+  if (items.length === 0) return { items, changes: [] };
   const days = await ask({
-    mode, dates, target: ctx.target,
-    existing: dates.flatMap((date) => (planned.has(date) ? [{ date, title: ctx.titleOf(planned.get(date)!) }] : [])),
-    dislikes: ctx.dislikes, preferences: ctx.preferences,
+    mode: 'review', dates: items.map((i) => i.entry.date), target: ctx.target,
+    existing: items.map((i) => ({ date: i.entry.date, title: i.title })), dislikes: ctx.dislikes, preferences: ctx.preferences,
   });
+  return { items, changes: reviewChanges(items, days) };
+}
+
+/** Writes the accepted changes, one in-place update per day. Returns how many were written; stops at the first failure. */
+export async function applyChanges(changes: readonly ReviewChange[]): Promise<number> {
   let written = 0;
-  for (const d of days) {
-    const old = planned.get(d.date);
-    const text = dinnerText(d.title, d.kcal, d);
-    if (old && old.free_text === text) continue;
-    if (old) await removeEntry(old.id);
-    await addEntry(householdId, d.date, { freeText: text }, old?.servings ?? undefined);
+  for (const c of changes) {
+    await replaceWithFreeText(c.entryId, c.text);
     written++;
   }
   return written;
 }
-
