@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { todayIso } from '../lib/madplan/dates';
 import type { PlanEntry } from '../lib/madplan/model';
 import type { Recipe } from '../lib/recipes/model';
 import type { ShoppingRow } from '../lib/shopping/model';
@@ -30,14 +31,15 @@ export function MakeListButton({ householdId, entries, recipes }: { householdId:
   };
 
   const start = async () => {
-    if (!entries.some((e) => e.recipe_id)) {
-      notify('Ugen har ingen opskrifter at lave en liste fra.');
+    const today = todayIso();
+    if (!entries.some((e) => e.recipe_id && e.date >= today)) {
+      notify('Resten af ugen har ingen opskrifter at lave en liste fra.');
       return;
     }
     setBusy(true);
     try {
       const [rows, categories] = await Promise.all([loadRows(), loadGroceryCategories()]);
-      const plan = planGeneration(entries, recipes, rows, categories);
+      const plan = planGeneration(entries, recipes, rows, categories, todayIso());
       if (isEmptyPlan(plan)) {
         notify('Listen er allerede opdateret.');
       } else if (plan.review.length === 0) {

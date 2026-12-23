@@ -316,12 +316,14 @@ const matchKey = (planEntryId: string, canonical: string, amount: number | null,
  * What `Lav indkøbsliste` has to do for the entries of one week. Pure: it only compares the plan with the stored rows.
  * Ticked and cleared rows are never touched, `have` rows are never asked about again, and running it twice in a row
  * returns an empty plan (the second run sees its own rows).
+ * With `today`, days before it are left alone: nothing is added, updated or removed for them.
  */
 export function planGeneration(
   entries: readonly PlanEntry[],
   recipes: readonly Recipe[],
   rows: readonly ShoppingRow[],
   categories: readonly GroceryCategory[],
+  today?: string,
 ): Plan {
   const plan: Plan = { review: [], add: [], update: [], remove: [] };
   const planRows = rows.filter((r) => r.source === 'plan');
@@ -330,6 +332,7 @@ export function planGeneration(
   const withRecipe = entries.filter((e) => e.recipe_id && !isLeftover(entries, e));
 
   for (const entry of withRecipe) {
+    if (today && entry.date < today) continue;
     const recipe = recipes.find((r) => r.id === entry.recipe_id);
     if (!recipe) continue;
     const wanted = wantedFor(entry, recipe, categories);
