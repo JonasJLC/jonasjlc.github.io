@@ -190,3 +190,11 @@ test('a typed item that is a known ingredient still merges with it, as one line'
   const lines = mergeRows([stored({ name: 'agurker', amount: 1 }), stored({ name: 'agurk', amount: 1 })]);
   assert.equal(lines.length, 1);
 });
+
+test('with a today cutoff, days already gone add nothing and their rows are left alone', () => {
+  const entries = [entry('e1', '2026-11-16', 'p'), entry('e2', '2026-11-18', 'p'), entry('e3', '2026-11-20', 'p')];
+  const plan = planGeneration(entries, [pasta], [], cats, '2026-11-20');
+  assert.deepEqual(plan.review.map((r) => r.entry.id), ['e3']);
+  const all = planGeneration(entries, [pasta], [], cats);
+  assert.equal(all.review.length, 3);
+});
