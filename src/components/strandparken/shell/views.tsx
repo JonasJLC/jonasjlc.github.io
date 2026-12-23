@@ -14,6 +14,7 @@ import { notify } from '../ui/toast';
 import { CalendarCard } from '../home/CalendarCard';
 import { JeresDag } from '../home/JeresDag';
 import { Tonight } from '../home/Tonight';
+import { TodoCard } from '../home/TodoCard';
 import { ListerView } from '../lister/ListerView';
 import { MadplanView } from '../madplan/MadplanView';
 import { RecipesView } from '../recipes/RecipesView';
@@ -67,7 +68,7 @@ function HealthRow({ person, householdId }: { person: Person; householdId: strin
 }
 
 /**
- * Hjem is the household dashboard (roadmap Q7): header, I aften with what is still to buy, Kalender and Jeres dag,
+ * Hjem is the household dashboard (roadmap Q7): header, I aften with what is still to buy, Kalender, Jeres dag and a compact To-do card,
  * about one phone screen tall. Dinner comes first and is the only elevated card.
  */
 function HomeView({ person, householdId }: { person: Person; householdId: string | null }) {
@@ -131,6 +132,7 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
       <Tonight householdId={householdId} />
       <CalendarCard householdId={householdId} onAdd={() => setCalendarsOpen(true)} />
       <JeresDag householdId={householdId} person={person} />
+      <TodoCard householdId={householdId} />
     </div>
   );
 }

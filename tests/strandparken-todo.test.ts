@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanNote, cleanTitle, dueLabel, filterTodos, groupTodos, isOverdue, newTodoOwner, type Owner, type Todo,
+  cleanNote, cleanTitle, dueLabel, groupTodos, homeTodos, isOverdue, type Todo,
 } from '../src/components/strandparken/lib/todo/model.ts';
 
 const today = '2026-11-24'; // a Tuesday
@@ -59,19 +59,18 @@ test('dueLabel: today, tomorrow, weekday within six days, otherwise the date', (
   assert.equal(dueLabel('2026-11-23', today), '23. nov');
 });
 
-test('filterTodos: none selected shows all; chips combine with OR', () => {
-  const list = [todo({ owner: 'a' }), todo({ owner: 'b' }), todo({ owner: 'both' })];
-  const owners = (sel: Owner[]) => filterTodos(list, new Set(sel)).map((t) => t.owner);
-  assert.deepEqual(owners([]), ['a', 'b', 'both']);
-  assert.deepEqual(owners(['a']), ['a']);
-  assert.deepEqual(owners(['both']), ['both']);
-  assert.deepEqual(owners(['a', 'both']), ['a', 'both']);
-});
-
-test('newTodoOwner: one chip picks the owner, otherwise Fælles', () => {
-  assert.equal(newTodoOwner(new Set()), 'both');
-  assert.equal(newTodoOwner(new Set<Owner>(['b'])), 'b');
-  assert.equal(newTodoOwner(new Set<Owner>(['a', 'b'])), 'both');
+test('homeTodos: open to-dos in Lister order, capped, with the rest counted; done ones are left out', () => {
+  const list = [
+    todo({ title: 'tid1', created_at: '2026-11-01T10:00:00Z' }),
+    todo({ title: 'sen', due_date: '2026-12-01' }),
+    todo({ title: 'snart', due_date: '2026-11-25' }),
+    todo({ title: 'klaret', completed_at: '2026-11-20T10:00:00Z' }),
+    todo({ title: 'tid2', created_at: '2026-11-02T10:00:00Z' }),
+  ];
+  const r = homeTodos(list, today, 3);
+  assert.deepEqual(r.shown.map((t) => t.title), ['snart', 'sen', 'tid2']);
+  assert.equal(r.more, 1);
+  assert.deepEqual(homeTodos([], today), { shown: [], more: 0 });
 });
 
 test('cleanTitle trims, collapses spaces, cuts at 200 and refuses empty', () => {

@@ -1,7 +1,7 @@
 import { getClient } from '../auth';
-import { klaretDays, type Owner, type Todo } from './model';
+import { klaretDays, type Todo } from './model';
 
-export type TodoPatch = Partial<Pick<Todo, 'title' | 'owner' | 'due_date' | 'note'>>;
+export type TodoPatch = Partial<Pick<Todo, 'title' | 'due_date' | 'note'>>;
 
 /** Open to-dos, plus those completed in the last 30 days (older ones stay in the table but are not shown). */
 export async function loadTodos(): Promise<Todo[]> {
@@ -13,9 +13,9 @@ export async function loadTodos(): Promise<Todo[]> {
 }
 
 /** The id is made on the phone, so the optimistic row and the stored row are the same to-do. */
-export async function addTodo(householdId: string, todo: { id: string; title: string; owner: Owner }): Promise<Todo> {
+export async function addTodo(householdId: string, todo: { id: string; title: string }): Promise<Todo> {
   const c = await getClient();
-  const { data, error } = await c.from('sp_todos').insert({ household_id: householdId, ...todo }).select().single();
+  const { data, error } = await c.from('sp_todos').insert({ household_id: householdId, owner: 'both', ...todo }).select().single();
   if (error) throw error;
   return data;
 }

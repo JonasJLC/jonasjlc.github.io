@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNetworkError } from '../shopping/repo';
 import { subscribeHousehold } from '../realtime';
-import type { Owner, Todo } from './model';
+import type { Todo } from './model';
 import { addTodo, deleteTodo, loadTodos, restoreTodo, setDone, updateTodo, type TodoPatch } from './repo';
 
 export type TodoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; todos: Todo[] };
@@ -89,14 +89,14 @@ export function useTodos(householdId: string | null) {
     }
   }, [patch]);
 
-  const add = useCallback((title: string, owner: Owner) => {
+  const add = useCallback((title: string) => {
     if (!householdId) return Promise.resolve(false);
     const now = new Date().toISOString();
     const row: Todo = {
-      id: crypto.randomUUID(), household_id: householdId, title, owner, due_date: null, note: null,
+      id: crypto.randomUUID(), household_id: householdId, title, owner: 'both', due_date: null, note: null,
       completed_at: null, completed_by: null, created_at: now, updated_at: now, created_by: null,
     };
-    return run((todos) => upsert(todos, row), () => addTodo(householdId, { id: row.id, title, owner }));
+    return run((todos) => upsert(todos, row), () => addTodo(householdId, { id: row.id, title }));
   }, [householdId, run]);
 
   const update = useCallback((todo: Todo, changes: TodoPatch) =>

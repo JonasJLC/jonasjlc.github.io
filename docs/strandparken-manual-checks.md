@@ -94,9 +94,7 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 
 ## Plan 5: To-do under Lister (commits 8f4355f, 5a4f75c; migration 20261124101356 applied; feature-chat v5)
 
-- [ ] At `#lister/todo` on a phone: type a title and press Enter. It appears under "Når der er tid" with the CJ (honey) avatar, and the field clears and keeps focus.
-- [ ] Select only the "Jonas" chip: "Nye to-dos: Jonas" appears, and new to-dos get J. With no chips or two chips selected, new to-dos are Fælles.
-- [ ] Filter chips narrow the list, and several combine. A filter that hides every open to-do shows "Ingen åbne to-dos her."
+- [ ] At `#lister/todo` on a phone: type a title and press Enter. It appears under "Når der er tid", and the field clears and keeps focus.
 - [ ] Tap a row (not the checkbox) to open the sheet. Edit title, owner, date ("Fjern dato") and note, then "Gem". A blank title shows "Skriv hvad der skal gøres."
 - [ ] A dated to-do moves to "Snart", sorted by date. Labels read "i dag", "i morgen", a weekday within six days, otherwise "30. nov". A past date shows in brown, not red.
 - [ ] Ticking moves a to-do to "Klaret" (collapsed, "Vis klarede (n)"), and unticking brings it back. The other phone updates within seconds, and `completed_by` is the person who ticked it.
@@ -105,7 +103,8 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 - [ ] With reduced motion on, a deleted row disappears without sliding out.
 - [ ] Keyboard: Space toggles the checkbox, Enter on the row opens the sheet. VoiceOver reads an overdue date as "Forfalden: …" and the CJ avatar as "Fælles".
 - [ ] Loading shows "Henter to-dos …". Offline shows "To-do-listen kunne ikke hentes." with "Prøv igen". A failed change rolls back with "Det lykkedes ikke. Prøv igen."
-- [ ] Hjem shows no to-dos, and Lister › Indkøb still works with the segment kept in the URL.
+- [ ] Hjem shows a compact "To-do" card (last card) with up to four open to-dos and "Se alle" to `#lister/todo`. Ticking one on Hjem removes it there and shows it under Klaret in Lister, on both phones. With no open to-dos the card is gone. Lister › Indkøb still works with the segment kept in the URL.
+- [ ] The to-do sheet and list have no Hvem/owner choice or avatars; every to-do is shared.
 - [ ] In Forslag, ask about Lister. The chat mentions both the shopping list and the to-do list.
 - [ ] Run the Deno tests: `deno test supabase/functions/feature-chat/`.
 
