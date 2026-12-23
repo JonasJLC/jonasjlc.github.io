@@ -1,19 +1,7 @@
 import type { Tables } from '../../../../lib/supabase/database.types.ts';
 import { addDays, dayOfMonth, todayIso, weekdayShort, type IsoDate } from '../madplan/dates.ts';
-import type { Person } from '../people.ts';
 
 export type Todo = Tables<'sp_todos'>;
-
-/** `a` Camilla, `b` Jonas (the `household_members.person` keys), `both` Fælles. */
-export type Owner = 'a' | 'b' | 'both';
-export const owners: { value: Owner; label: string }[] = [
-  { value: 'a', label: 'Camilla' },
-  { value: 'b', label: 'Jonas' },
-  { value: 'both', label: 'Fælles' },
-];
-export const ownerLabel = (owner: string) => owners.find((o) => o.value === owner)?.label ?? 'Fælles';
-export const asOwner = (value: string): Owner => (value === 'a' || value === 'b' ? value : 'both');
-export const ownerPerson = (owner: string): Person | null => (owner === 'a' ? 'camilla' : owner === 'b' ? 'jonas' : null);
 
 /** How long a completed to-do stays visible under "Klaret". */
 export const klaretDays = 30;
@@ -62,12 +50,12 @@ export function dueLabel(due: IsoDate, today: IsoDate): string {
   return shortDate(due);
 }
 
-/** No chip selected shows everything; several chips combine with OR. */
-export const filterTodos = (todos: Todo[], selected: ReadonlySet<Owner>) =>
-  selected.size === 0 ? todos : todos.filter((t) => selected.has(asOwner(t.owner)));
-
-/** Exactly one selected chip counts as choosing that owner for new to-dos; otherwise Fælles (open question 1, default). */
-export const newTodoOwner = (selected: ReadonlySet<Owner>): Owner => (selected.size === 1 ? [...selected][0] : 'both');
+/** Hjem shows the open to-dos in the same order as Lister (Snart, then Når der er tid), at most `limit`; `more` counts the rest. */
+export function homeTodos(todos: Todo[], today: IsoDate, limit = 4): { shown: Todo[]; more: number } {
+  const { snart, naarDerErTid } = groupTodos(todos, today);
+  const open = [...snart, ...naarDerErTid];
+  return { shown: open.slice(0, limit), more: Math.max(0, open.length - limit) };
+}
 
 /** Trimmed, single-spaced, at most 200 characters; `null` when nothing is left. */
 export function cleanTitle(raw: string): string | null {

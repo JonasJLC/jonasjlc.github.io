@@ -3,17 +3,14 @@ import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/
 import { useMemo, useRef, useState } from 'react';
 import { todayIso } from '../lib/madplan/dates';
 import {
-  asOwner, cleanTitle, dueLabel, filterTodos, groupTodos, isOverdue, newTodoOwner, ownerLabel, owners, TITLE_MAX,
-  type Owner, type Todo,
+  cleanTitle, dueLabel, groupTodos, isOverdue, TITLE_MAX, type Todo,
 } from '../lib/todo/model';
 import { useTodos } from '../lib/todo/use-todos';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Checkbox } from '../ui/checkbox';
-import { Chip } from '../ui/chip';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
-import { OwnerAvatar } from '../ui/avatar';
 import { notify } from '../ui/toast';
 import { TodoSheet } from './TodoSheet';
 
@@ -24,20 +21,18 @@ const SWIPE_MAX = 120;
 const failed = () => notify('Det lykkedes ikke. Prøv igen.');
 
 /**
- * Lister › To-do (idea 5): one shared list of one-off to-dos. Quick add at the top, owner chips (none selected shows all),
+ * Lister › To-do (idea 5): one shared list of one-off to-dos. Quick add at the top,
  * then Snart, Når der er tid and a collapsed Klaret. Tap a row to edit it; swipe left (or "Slet" in the sheet) to delete.
  */
 export function TodoView({ householdId }: { householdId: string | null }) {
   const { state, offline, add, update, toggle, remove, restore, retry } = useTodos(householdId);
   const [text, setText] = useState('');
-  const [selected, setSelected] = useState<ReadonlySet<Owner>>(new Set());
   const [showDone, setShowDone] = useState(false);
   const [open, setOpen] = useState<Todo | null>(null);
   const today = todayIso();
 
   const todos = state.status === 'ready' ? state.todos : [];
-  const groups = useMemo(() => groupTodos(filterTodos(todos, selected), today), [todos, selected, today]);
-  const newOwner = newTodoOwner(selected);
+  const groups = useMemo(() => groupTodos(todos, today), [todos, today]);
 
   if (!householdId) {
     return <p className="sp-body text-sp-muted">To-do-listen kræver, at appen er koblet til databasen.</p>;
@@ -47,17 +42,10 @@ export function TodoView({ householdId }: { householdId: string | null }) {
     const title = cleanTitle(text);
     if (!title) return;
     setText('');
-    if (!(await add(title, newOwner))) {
+    if (!(await add(title))) {
       setText(title);
       failed();
     }
-  };
-
-  const toggleChip = (owner: Owner) => {
-    const next = new Set(selected);
-    if (next.has(owner)) next.delete(owner);
-    else next.add(owner);
-    setSelected(next);
   };
 
   const tick = async (todo: Todo, done: boolean) => {
@@ -93,15 +81,6 @@ export function TodoView({ householdId }: { householdId: string | null }) {
         />
       </form>
 
-      <div className="flex flex-col gap-1">
-        <div role="group" aria-label="Vis to-dos for" className="flex flex-wrap gap-2">
-          {owners.map((o) => (
-            <Chip key={o.value} selected={selected.has(o.value)} onClick={() => toggleChip(o.value)}>{o.label}</Chip>
-          ))}
-        </div>
-        {selected.size === 1 && <p className="sp-small text-sp-muted">Nye to-dos: {ownerLabel(newOwner)}</p>}
-      </div>
-
       {state.status === 'loading' && <p role="status" className="sp-body text-sp-muted">Henter to-dos …</p>}
 
       {state.status === 'error' && (
@@ -113,7 +92,7 @@ export function TodoView({ householdId }: { householdId: string | null }) {
 
       {state.status === 'ready' && openCount === 0 && (
         <p className="sp-body text-sp-muted">
-          {selected.size === 0 ? 'Intet på listen. Skriv en to-do ovenfor.' : 'Ingen åbne to-dos her.'}
+          Intet på listen. Skriv en to-do ovenfor.
         </p>
       )}
 
@@ -216,7 +195,6 @@ function Row({ todo, today, onTick, onOpen, onDelete }: RowHandlers & { todo: To
               {label}
             </span>
           )}
-          <OwnerAvatar owner={asOwner(todo.owner)} />
         </button>
       </motion.div>
     </motion.li>
