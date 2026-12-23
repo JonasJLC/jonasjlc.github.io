@@ -179,6 +179,12 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_calorie_goals: {
+        Row: { activity: string; age: number; created_at: string; created_by: string | null; height_cm: number; household_id: string; id: string; lose_kg: number; person: string; sex: string; target_date: string; updated_at: string; weight_kg: number };
+        Insert: { activity: string; age: number; created_at?: string; created_by?: string | null; height_cm: number; household_id: string; id?: string; lose_kg?: number; person: string; sex: string; target_date: string; updated_at?: string; weight_kg: number };
+        Update: { activity?: string; age?: number; created_at?: string; created_by?: string | null; height_cm?: number; household_id?: string; id?: string; lose_kg?: number; person?: string; sex?: string; target_date?: string; updated_at?: string; weight_kg?: number };
+        Relationships: Rel[];
+      };
       sp_profiles: {
         Row: { created_at: string; created_by: string | null; dislikes: string[]; household_id: string; id: string; person: string; preferences: string | null; updated_at: string };
         Insert: { created_at?: string; created_by?: string | null; dislikes?: string[]; household_id: string; id?: string; person: string; preferences?: string | null; updated_at?: string };

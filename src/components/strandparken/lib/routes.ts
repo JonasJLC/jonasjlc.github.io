@@ -86,12 +86,12 @@ export const madplanDayHref = (date: IsoDate) => `#madplan/${date}/dag`;
 export const madplanDay = (path: readonly string[]): IsoDate | null => (path[1] === 'dag' && isIsoDate(path[0] ?? '') ? path[0] : null);
 
 /** The panels of Sundhed, in segmented-control order. Idea 15 adds "vaner" to the control; the route already exists. */
-export const sundhedTabs = ['data', 'vaner'] as const;
+export const sundhedTabs = ['data', 'vaner', 'maal'] as const;
 export type SundhedTab = (typeof sundhedTabs)[number];
 
 /** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Data. */
 export function parseSundhedPath(path: readonly string[]): { tab: SundhedTab; person: Person | null } {
-  const tab: SundhedTab = path[0] === 'vaner' ? 'vaner' : 'data';
+  const tab: SundhedTab = path[0] === 'vaner' ? 'vaner' : path[0] === 'maal' ? 'maal' : 'data';
   const person = tab === 'data' && (path[1] === 'camilla' || path[1] === 'jonas') ? path[1] : null;
   return { tab, person };
 }

@@ -11,6 +11,7 @@ import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { DataPanel } from './DataPanel';
 import { HabitSheet } from './HabitSheet';
+import { MaalPanel } from './MaalPanel';
 import { VanerPanel, type VanerPanelProps } from './VanerPanel';
 
 type Props = { path: string[]; person: Person; householdId: string | null };
@@ -35,6 +36,10 @@ const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps)
         <DataPanel householdId={householdId} person={viewed} me={person} />
       </div>
     ),
+  },
+  maal: {
+    label: 'Mål',
+    panel: ({ householdId, person }) => <MaalPanel householdId={householdId} person={person} />,
   },
   vaner: {
     label: 'Vaner',
