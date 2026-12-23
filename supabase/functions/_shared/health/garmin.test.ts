@@ -1,9 +1,9 @@
 // Run: deno test --node-modules-dir=none --no-lock --allow-env supabase/functions
-// Fixtures are anonymised summaries in the business Health API's shape; the Personal API's own shape is still unconfirmed.
+// Fixtures are made-up days in the shape of the Personal API's OpenAPI schema (StepsDailyStatDTO, DailySleepDTO).
 import assert from 'node:assert/strict';
 import { HttpError } from '../http.ts';
 import { fakeHealthDb } from '../fakes.ts';
-import { GARMIN_TOKEN, garminConnect, garminSource, isGarminKey, mapGarmin, type GarminDeps } from './garmin.ts';
+import { GARMIN_API, GARMIN_TOKEN, garminConnect, garminSource, isGarminKey, mapGarmin, type GarminDeps } from './garmin.ts';
 import { b64, decrypt, randomBytes, tokenKey } from './tokens.ts';
 
 const who = { householdId: 'h1', person: 'b' as const };
@@ -14,11 +14,19 @@ const code = async (p: Promise<unknown>) => {
   try { await p; return 'ok'; } catch (e) { return e instanceof HttpError ? `${e.status} ${e.code}` : `other ${e}`; }
 };
 
-const DAILIES = [
-  { summaryId: 'x1', calendarDate: '2026-11-19', steps: 7500, stepsGoal: 10000, activeKilocalories: 400 },
-  { summaryId: 'x2', calendarDate: '2026-11-20', steps: 1200 },
+const JWT = 'eyJh.eyJleHAi.c2ln';
+const STEPS_URL = `${GARMIN_API}/usersummary-service/stats/steps/daily/2026-11-13/2026-11-20`;
+const SLEEP_URL = `${GARMIN_API}/sleep-service/sleep/dailySleepSummariesByDate?startDate=2026-11-13&endDate=2026-11-20`;
+const RANGE = { from: '2026-11-13', to: '2026-11-20' };
+
+const STEPS = [
+  { calendarDate: '2026-11-19', totalSteps: 7500, totalDistance: 5900, stepGoal: 10000 },
+  { calendarDate: '2026-11-20', totalSteps: 1200, totalDistance: 900, stepGoal: null },
 ];
-const SLEEPS = [{ summaryId: 'y1', calendarDate: '2026-11-20', durationInSeconds: 27000, overallSleepScore: { value: 77, qualifierKey: 'FAIR' } }];
+const SLEEPS = [
+  { calendarDate: '2026-11-19', sleepTimeSeconds: 0, sleepScores: null },
+  { calendarDate: '2026-11-20', sleepTimeSeconds: 27000, sleepScores: { overall: { value: 77, qualifierKey: 'FAIR' } } },
+];
 
 async function setup(handler: (url: string, init?: RequestInit) => Response) {
   const db = fakeHealthDb(() => NOW);
@@ -27,7 +35,6 @@ async function setup(handler: (url: string, init?: RequestInit) => Response) {
   const deps: GarminDeps = {
     db,
     key: () => Promise.resolve(key),
-    endpoints: { base: 'https://g.test', dailies: '/dailies', sleeps: '/sleeps' },
     now: () => NOW,
     fetch: (url, init) => { calls.push({ url, init }); return Promise.resolve(handler(url, init)); },
   };
@@ -35,11 +42,9 @@ async function setup(handler: (url: string, init?: RequestInit) => Response) {
 }
 
 const happy = (url: string) => {
-  if (url === GARMIN_TOKEN) return Response.json({ access_token: 'tok', expires_in: 86400 });
-  const t = Number(new URL(url).searchParams.get('uploadStartTimeInSeconds'));
-  const first = t === Date.parse('2026-11-12T00:00:00Z') / 1000; // return each fixture once
-  if (url.startsWith('https://g.test/dailies')) return Response.json(first ? DAILIES : []);
-  if (url.startsWith('https://g.test/sleeps')) return Response.json(first ? SLEEPS : []);
+  if (url === GARMIN_TOKEN) return new Response(`${JWT}\n`, { headers: { 'Content-Type': 'text/plain' } });
+  if (url === STEPS_URL) return Response.json(STEPS);
+  if (url === SLEEP_URL) return Response.json(SLEEPS);
   return new Response('', { status: 404 });
 };
 
@@ -49,8 +54,8 @@ Deno.test('a key looks like a key', () => {
   assert.equal(isGarminKey('has a space in it 1234'), false);
 });
 
-Deno.test('mapping: steps, step goal and progress from the daily summary, sleep score from the sleep summary', () => {
-  const [d19, d20] = mapGarmin(DAILIES, SLEEPS, '2026-11-13', '2026-11-20', null, at);
+Deno.test('mapping: steps, step goal and progress from the daily steps, sleep score from the sleep summary', () => {
+  const [d19, d20] = mapGarmin(STEPS, SLEEPS, '2026-11-13', '2026-11-20', null, at);
   assert.equal(d19.steps, 7500);
   assert.equal(d19.activity_goal, 10000);
   assert.equal(d19.activity_goal_unit, 'steps');
@@ -60,8 +65,8 @@ Deno.test('mapping: steps, step goal and progress from the daily summary, sleep 
   assert.equal(d20.activity_goal, null);
 });
 
-Deno.test('fallback: without stepsGoal the step goal set in Strandparken is used', () => {
-  const [, d20] = mapGarmin(DAILIES, [], '2026-11-13', '2026-11-20', 8000, at);
+Deno.test('fallback: without stepGoal the step goal set in Strandparken is used', () => {
+  const [, d20] = mapGarmin(STEPS, [], '2026-11-13', '2026-11-20', 8000, at);
   assert.equal(d20.activity_goal, 8000);
   assert.equal(d20.activity_progress, 0.15);
 });
@@ -84,22 +89,40 @@ Deno.test('an expired or deleted key is reconnect, at connect and at sync', asyn
   assert.equal(await code(garminSource(s.deps).fetchDays({ ...who, from: '2026-11-13', to: '2026-11-20' })), '409 reconnect');
 });
 
-Deno.test('sync exchanges the key each time and maps both summaries', async () => {
+Deno.test('sync exchanges the key each time and asks for the whole range once per endpoint', async () => {
   const s = await setup(happy);
   await garminConnect(s.deps, who, KEY, null);
-  const days = await garminSource(s.deps).fetchDays({ ...who, from: '2026-11-13', to: '2026-11-20' });
+  const days = await garminSource(s.deps).fetchDays({ ...who, ...RANGE });
   assert.deepEqual(days.map((d) => [d.date, d.steps, d.sleep_score]), [['2026-11-19', 7500, null], ['2026-11-20', 1200, 77]]);
-  assert.equal(s.calls.filter((c) => c.url === GARMIN_TOKEN).length, 2);
-  const data = s.calls.find((c) => c.url.startsWith('https://g.test/dailies'))!;
-  assert.equal((data.init?.headers as Record<string, string>).Authorization, 'Bearer tok');
+  assert.deepEqual(s.calls.map((c) => c.url), [GARMIN_TOKEN, GARMIN_TOKEN, STEPS_URL, SLEEP_URL]);
+  assert.equal((s.calls[2].init?.headers as Record<string, string>).Authorization, `Bearer ${JWT}`);
+});
+
+Deno.test('a token answer that is not a bare JWT is upstream, and nothing is stored', async () => {
+  for (const body of ['', '<html>login</html>', '{"access_token":"a.b.c"}']) {
+    const s = await setup(() => new Response(body));
+    assert.equal(await code(garminConnect(s.deps, who, KEY, null)), '502 upstream');
+    assert.equal(s.db.tokens.size, 0);
+  }
 });
 
 Deno.test('a missing sleep endpoint keeps steps; both missing is garmin_endpoint', async () => {
-  const s = await setup((url) => (url.startsWith('https://g.test/sleeps') ? new Response('', { status: 404 }) : happy(url)));
+  const s = await setup((url) => (url === SLEEP_URL ? new Response('', { status: 404 }) : happy(url)));
   await garminConnect(s.deps, who, KEY, null);
-  const days = await garminSource(s.deps).fetchDays({ ...who, from: '2026-11-13', to: '2026-11-20' });
-  assert.equal(days.length, 2);
+  assert.equal((await garminSource(s.deps).fetchDays({ ...who, ...RANGE })).length, 2);
   const t = await setup((url) => (url === GARMIN_TOKEN ? happy(url) : new Response('', { status: 404 })));
   await garminConnect(t.deps, who, KEY, null);
-  assert.equal(await code(garminSource(t.deps).fetchDays({ ...who, from: '2026-11-13', to: '2026-11-20' })), '502 garmin_endpoint');
+  assert.equal(await code(garminSource(t.deps).fetchDays({ ...who, ...RANGE })), '502 garmin_endpoint');
+});
+
+Deno.test('no content is no days; other answers keep their own error code', async () => {
+  const run = async (res: () => Response) => {
+    const s = await setup((url) => (url === GARMIN_TOKEN ? happy(url) : res()));
+    await garminConnect(s.deps, who, KEY, null);
+    return garminSource(s.deps).fetchDays({ ...who, ...RANGE });
+  };
+  assert.deepEqual(await run(() => new Response(null, { status: 204 })), []);
+  assert.equal(await code(run(() => new Response('', { status: 401 }))), '409 reconnect');
+  assert.equal(await code(run(() => new Response('', { status: 429 }))), '429 rate_limited');
+  assert.equal(await code(run(() => Response.json({ message: 'x' }))), '502 garmin_shape');
 });

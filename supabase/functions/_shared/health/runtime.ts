@@ -1,7 +1,7 @@
 // The real adapter dependencies, built from the platform variables and function secrets. Every secret is read lazily, so a
 // function with missing secrets still starts and answers `503 not_configured` only where the secret is needed.
 import { adminDb, type HealthDb } from './db.ts';
-import { garminEndpointsFromEnv, garminSource, type GarminDeps } from './garmin.ts';
+import { garminSource, type GarminDeps } from './garmin.ts';
 import { ouraClientFromEnv, ouraSource, type OuraDeps } from './oura.ts';
 import { tokenKey } from './tokens.ts';
 import type { HealthSource, ProviderId } from './types.ts';
@@ -27,6 +27,6 @@ export function runtime(): Runtime {
     now,
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
-  const garmin: GarminDeps = { db, key: getKey, endpoints: garminEndpointsFromEnv(), fetch: fetchWithTimeout, now };
+  const garmin: GarminDeps = { db, key: getKey, fetch: fetchWithTimeout, now };
   return { db, oura, garmin, sources: { oura: ouraSource(oura), garmin: garminSource(garmin) } };
 }

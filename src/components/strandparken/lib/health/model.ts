@@ -136,7 +136,8 @@ export function errorText(code: string | null): string | null {
     case 'reconnect': return 'Forbindelsen er udløbet — forbind igen';
     case 'no_access': return 'Oura giver ikke adgang. Tjek at medlemskabet er aktivt.';
     case 'not_configured': return 'Forbindelsen er ikke sat op endnu.';
-    case 'garmin_endpoint': return 'Garmin svarer ikke som forventet. Data kommer, når det er rettet.';
+    case 'garmin_endpoint':
+    case 'garmin_shape': return 'Garmin svarer ikke som forventet. Data kommer, når det er rettet.';
     case 'bad_key': return 'Nøglen ser ikke rigtig ud. Kopiér den igen fra Garmin Connect.';
     case 'rate_limited': return 'For mange forsøg lige nu. Prøv igen senere.';
     case 'expired': return 'Det tog for lang tid. Prøv igen.';
@@ -147,7 +148,7 @@ export function errorText(code: string | null): string | null {
 export function missingDataHint(source: ProviderId): string {
   return source === 'oura'
     ? 'Ingen data i nat — tjek at ringen har synkroniseret i Oura-appen.'
-    : 'Ingen data i nat — tjek at uret har synkroniseret i Garmin Connect-appen.';
+    : 'Ingen data i nat — tjek at din enhed har synkroniseret i Garmin Connect-appen.';
 }
 
 export type ConnectResult = { kind: 'connected'; source: ProviderId } | { kind: 'cancelled' } | { kind: 'error'; code: string };
