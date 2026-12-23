@@ -26,6 +26,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
+          # Claude then pushes with the Claude App token. A push with this job's token would not start
+          # the checks on the pull request.
+          persist-credentials: false
 
       - name: Run Claude Code
         id: claude

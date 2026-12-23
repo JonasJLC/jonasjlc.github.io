@@ -180,10 +180,13 @@ Do not use `supabase db push` yet: production received the Strandparken migratio
 
 ### Forslag builds
 
-`forslag.yml` starts when `create-issue` posts a new issue. Only open issues written by the repository owner and labelled `forslag` are built, because the repo is public and anyone can open an issue. Comments from other people are ignored. Forslag are built one at a time, each from the latest `main`.
+`forslag.yml` starts when `create-issue` posts a new issue. Only open issues written by the repository owner and labelled `forslag` are built, because the repo is public and anyone can open an issue. Comments from other people are ignored. Forslag are built one at a time, each from the latest `main`. The next one starts as soon as the previous one is merged; `pages.yml` reports the result of the deploy on the issue.
+
+If a wish depends on a forslag pull request that is still open, Claude stacks it: the new pull request uses the open one's branch as its base, and is never merged automatically. Merge the first one with "Create a merge commit", not squash. GitHub then points the second one at `main`, and you can merge it by hand.
 
 A pull request is merged without a person looking only if all of these hold:
 
+- It is based on `main`, not stacked on another pull request.
 - The `Build site` check passes on the exact commit that was reviewed.
 - The review run approves it.
 - It changes only app code for `/ferie/` or `/strandparken/`, `src/lib/forslag/`, `tests/`, `docs/` or `README.md`. Changes to `supabase/`, workflows, dependencies or anything else wait for a person.

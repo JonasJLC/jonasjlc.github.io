@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { listerHref, listerSegment, listerSegments, type ListerSegment } from '../lib/routes';
 import { IndkobView, type ShoppingProgress } from '../shopping/IndkobView';
+import { StaplesView } from './StaplesView';
 import { TodoView } from './TodoView';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 
@@ -11,12 +12,13 @@ type PanelProps = Props & { onProgress: (p: ShoppingProgress | null) => void };
 const segments: Record<ListerSegment, { label: string; panel: (props: PanelProps) => ReactNode }> = {
   indkob: { label: 'Indkøb', panel: ({ householdId, onProgress }) => <IndkobView householdId={householdId} onProgress={onProgress} /> },
   todo: { label: 'To-do', panel: ({ householdId }) => <TodoView householdId={householdId} /> },
+  faste: { label: 'Faste varer', panel: ({ householdId }) => <StaplesView householdId={householdId} /> },
 };
 
 const options = listerSegments.map((value) => ({ value, label: segments[value].label }));
 
 /**
- * Lister (idea 4): the page title and a segmented control, Indkøb | To-do. The segment lives in the hash (`#lister/todo`) so a
+ * Lister (idea 4): the page title and a segmented control, Indkøb | To-do | Faste varer. The segment lives in the hash (`#lister/todo`) so a
  * refresh or a shared link keeps it. Switching uses `replaceState`, so Back leaves Lister instead of stepping through segments,
  * and no `hashchange` fires, so focus stays on the segment the user picked.
  */
