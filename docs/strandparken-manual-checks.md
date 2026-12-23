@@ -36,7 +36,7 @@ This replaces the layout and wording checks for the header, I aften, Kalender an
 Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Personal API (personal key); cycle day = manual in-app period log; no HealthKit bridge.
 
 - [x] Pushed to main as `65ba107` (2026-11-24, on Jonas's go-ahead).
-- [ ] Signed in to Garmin Connect, open https://developer.garmin.com/gc-developer-program/personal/swagger-docs/ and confirm there is a daily summary with `steps` and `stepsGoal`, and a sleep summary with an overall sleep score. If not, plan 10 uses the fallback in ADR-06 Decision 2: steps and goal only.
+- [x] Garmin Personal API has daily steps with a step goal and a sleep summary with an overall score (confirmed 23 Dec from Garmin's reference client, ADR-06 amendment).
 - [ ] Create a Garmin personal API key at https://connect.garmin.com/app/settings/personalApiToken with one-year expiry. Read the terms, and confirm that showing your data to Camilla is OK. Renew the key when Garmin's reminder arrives.
 - [ ] Create the Oura API application at https://cloud.ouraring.com/oauth/applications with redirect URI `https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-oauth`. Set `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` as Supabase function secrets.
 - [ ] Generate and set the function secrets `SP_TOKEN_KEY` (32 random bytes, base64), `SP_OAUTH_STATE_KEY` and `SP_CRON_SECRET`. Store `SP_CRON_SECRET` in Vault too, for the cron job.
@@ -188,7 +188,7 @@ Nothing collects data until the secrets and the cron job exist. This overlaps wi
       timeout_milliseconds := 60000)
   $$);
   ```
-- [ ] Garmin: confirm the Personal API daily summary path and fields (`steps`, `stepsGoal`) and the sleep score field. If they differ, set the `GARMIN_API_BASE` / `GARMIN_DAILIES_PATH` / `GARMIN_SLEEPS_PATH` secrets or adjust `mapGarmin` in `supabase/functions/_shared/health/garmin.ts`.
+- [ ] Garmin: after the first sync, steps, step goal and sleep score for the last 7 days match Garmin Connect, and today's steps are there. One key covers every device on the Garmin account.
 - [ ] Run the Deno tests: `deno test --node-modules-dir=none --no-lock --allow-env supabase/functions`.
 - [ ] On Camilla's phone: Hjem › avatar › Sundhed › Forbind enheder › Oura › Forbind. The consent switches show Søvn, Aktivitet and Skridt on and Min cyklus off. Tap "Gem og fortsæt til Oura" and approve. You land on Hjem with "Oura er forbundet.", and the card shows "Oura · synk. hh.mm".
 - [ ] On Jonas's phone: Garmin › Forbind, paste the key (step goal optional), then "Gem og del". The card shows Forbundet and a sync time. Check `sp_health_connections.last_error` for `garmin_endpoint` or `garmin_shape`.

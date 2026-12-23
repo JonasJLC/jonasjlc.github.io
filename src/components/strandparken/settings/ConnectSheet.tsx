@@ -174,8 +174,9 @@ export function ConnectSheet({ householdId, person }: { householdId: string; per
           <Card className="flex flex-col gap-3">
             <p className="sp-body-strong">Garmin-nøgle</p>
             <p className="sp-small text-sp-muted">
-              Lav en personlig API-nøgle i Garmin Connect på nettet (Indstillinger › Personlig API-nøgle) og indsæt den her. Den gemmes
-              krypteret og vises aldrig igen.
+              Lav en personlig API-nøgle i{' '}
+              <a className="underline" href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>{' '}
+              og indsæt den her. Nøglen gemmes krypteret og vises aldrig igen. Den dækker alle enheder på din Garmin-konto.
             </p>
             <label className="flex flex-col gap-1">
               <span className="sp-small text-sp-muted">API-nøgle</span>
@@ -185,7 +186,7 @@ export function ConnectSheet({ householdId, person }: { householdId: string; per
                 spellCheck={false}
                 className="sp-input h-12.5 w-full rounded-sp-pill bg-sp-track px-5 text-sp-ink"
                 value={garminKey}
-                maxLength={512}
+                maxLength={2048}
                 onChange={(e) => setGarminKey(e.target.value)}
               />
             </label>

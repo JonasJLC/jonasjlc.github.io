@@ -21,7 +21,7 @@ async function setup(opts: { clientMissing?: boolean } = {}) {
   const fetch = (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     if (url.startsWith('https://api.ouraring.com/oauth/token')) return Promise.resolve(Response.json({ access_token: 'a', refresh_token: 'r', expires_in: 86400 }));
-    if (url === GARMIN_TOKEN) return Promise.resolve(Response.json({ access_token: 'g' }));
+    if (url === GARMIN_TOKEN) return Promise.resolve(new Response('a.b.c'));
     return Promise.resolve(new Response('', { status: 200 }));
   };
   const deps: OAuthDeps = {
@@ -33,7 +33,7 @@ async function setup(opts: { clientMissing?: boolean } = {}) {
       db, key: () => Promise.resolve(key), fetch, now: () => clock, wait: () => Promise.resolve(),
       client: () => { if (opts.clientMissing) throw new HttpError(503, 'not_configured'); return { id: 'cid', secret: 'cs' }; },
     },
-    garmin: { db, key: () => Promise.resolve(key), fetch, now: () => clock, endpoints: { base: 'https://g.test', dailies: '/d', sleeps: '/s' } },
+    garmin: { db, key: () => Promise.resolve(key), fetch, now: () => clock },
   };
   const caller = { ...fakeCaller(), person: 'a' as const };
   return { db, deps, caller, calls, stateKey, tick: (ms: number) => { clock += ms; } };

@@ -20,7 +20,7 @@ const DEFAULT_ORIGIN = APP_ORIGINS[0];
 const stepGoal = z.number().int().min(100).max(100_000).nullable();
 export const Input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('oura-start') }),
-  z.object({ action: z.literal('garmin-key'), key: z.string().trim().min(16).max(512), stepGoal: stepGoal.optional() }),
+  z.object({ action: z.literal('garmin-key'), key: z.string().trim().min(16).max(2048), stepGoal: stepGoal.optional() }),
   z.object({ action: z.literal('garmin-goal'), stepGoal }),
   z.object({ action: z.literal('disconnect'), source: z.enum(['oura', 'garmin']), deleteData: z.boolean() }),
 ]);

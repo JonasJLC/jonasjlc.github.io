@@ -2,8 +2,9 @@
 
 Status: accepted, 2026-11-24 (idea 9, roadmap Q2). Jonas chose to build with this recommendation without a separate go-ahead.
 Implemented 2026-11-24 by idea 10: adapters `oura` and `garmin` in `supabase/functions/_shared/health/`, cycle day from
-`sp_cycle_log`, functions `health-oauth` and `health-sync`. The Garmin data paths are still unconfirmed: they default to the
-business Health API's `/wellness-api/rest/dailies` and `/sleeps` and can be changed with the `GARMIN_*_PATH` secrets.
+`sp_cycle_log`, functions `health-oauth` and `health-sync`.
+Amended 2026-12-23: the Garmin data paths and fields are confirmed (see "Amendment" below) and the adapter uses them. The first
+version guessed the business Health API's paths, which the Personal API does not have.
 Covers design D13, D14, D38–D40, D52 and idea 10's adapters. All findings checked 2026-11-24 against the sources in
 "Findings" below.
 
@@ -118,6 +119,25 @@ withdraws the Personal API.
    renews it when Garmin's reminder email arrives.
 4. **Secrets**: generate and set `SP_TOKEN_KEY`, `SP_OAUTH_STATE_KEY`, `SP_CRON_SECRET`; set `OURA_CLIENT_ID` and
    `OURA_CLIENT_SECRET`.
+
+### Amendment 2026-12-23: the Garmin contract
+
+Sources: Garmin's own reference client, https://github.com/garmin/connect-personal-api-python (token handling, paths,
+parameters), and the API's OpenAPI schema as published in the types of the npm package
+`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Not yet run against a real key.
+
+| Need | Request (host `personal.connectapi.garmin.com`) | Fields |
+|---|---|---|
+| Access token | `POST /personalapitoken-service/personal-api/personal-api-key/token`, `Authorization: ApiKey <key>` | The body is the bare JWT as plain text, not JSON |
+| Steps, step goal | `GET /usersummary-service/stats/steps/daily/{from}/{to}`, at most 28 days | `calendarDate`, `totalSteps`, `stepGoal` |
+| Sleep score | `GET /sleep-service/sleep/dailySleepSummariesByDate?startDate=&endDate=`, at most 31 days | `calendarDate`, `sleepScores.overall.value` (0–100) |
+
+- So all three of Jonas's metrics are available and the manual step goal is only a fallback for days without one.
+- The data belongs to the Garmin Connect account. Several devices on one account (a watch and a band) need one key and
+  arrive as one set of numbers; the adapter does not know which device measured what.
+- The `GARMIN_API_BASE`, `GARMIN_DAILIES_PATH` and `GARMIN_SLEEPS_PATH` overrides are removed.
+- The same key also gives HRV, Body Battery, resting heart rate, stress, VO2 max, weight and activities. Not used: each needs a
+  column, a sharing switch and a place in the app.
 
 ## Consequences
 
