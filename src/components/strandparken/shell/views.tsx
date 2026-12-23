@@ -76,7 +76,7 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
   const now = new Date();
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-sp-gap">
+    <div className="flex flex-col gap-sp-gap-home">
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="sp-small text-sp-muted">{dateLine(now)}</p>

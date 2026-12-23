@@ -30,9 +30,9 @@ export function PersonDayCard({ person, card, isOwner }: { person: Person; card:
       aria-label={`${name}: ${summary}. Åbn Sundhed.`}
       className="flex h-full min-w-0 flex-col gap-3 rounded-sp-card bg-sp-surface p-sp-pad-card active:bg-sp-track"
     >
-      <span className="flex min-w-0 items-center gap-2">
+      <span className={cn('-mx-2 -mt-2 flex min-w-0 items-center gap-2 rounded-sp-inset p-2', person === 'jonas' ? 'bg-sp-jonas-tint' : 'bg-sp-camilla-tint')}>
         <Avatar person={person} size={34} decorative />
-        <span className="sp-body-strong truncate">{name}</span>
+        <span className={cn('sp-body-strong truncate', person === 'jonas' ? 'text-sp-jonas-ink' : 'text-sp-camilla-ink')}>{name}</span>
       </span>
 
       {card.empty ? (
