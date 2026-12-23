@@ -81,6 +81,8 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # Otherwise Claude's git push uses this job's read-only token instead of the Claude App's.
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
