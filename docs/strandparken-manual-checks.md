@@ -233,7 +233,7 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 - [ ] VoiceOver says "Optager" once, not every second.
 - [ ] `sp_ai_usage` has a `voice-transcribe` row with token counts that vary with the length. A row with exactly 3000 input tokens means Gemini's usage field was not found.
 
-## Faste varer under Lister (forslag #98; migration 20261223100000 must be applied)
+## Faste varer under Lister (forslag #98; migration 20261223110350 must be applied)
 
 - [ ] Lister shows a third segment, "Faste varer", next to Indkøb and To-do. `#lister/faste` opens it directly and keeps it on refresh.
 - [ ] "Tilføj fast vare" opens a sheet. Add "Sensodyne tandpasta" with "til følsomme tænder": it appears in the list with the description under the name. A blank name shows "Skriv navnet på varen."
