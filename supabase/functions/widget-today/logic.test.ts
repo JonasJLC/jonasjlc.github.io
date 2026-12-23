@@ -1,6 +1,7 @@
 // Run: deno test --node-modules-dir=none --no-lock --allow-env supabase/functions
 import assert from 'node:assert/strict';
 import type { CalendarEvent } from '../calendar/logic.ts';
+import { emojiFor, pictureFor } from './dish.ts';
 import { handleWidget, hashKey, KEY, summarise, type Member, type WidgetDeps } from './logic.ts';
 
 const key = `spw_${'a'.repeat(43)}`;
@@ -15,7 +16,7 @@ function fake(over: Partial<WidgetDeps> = {}): WidgetDeps {
     member: async (h) => (h === await hashKey(key) ? member : null),
     plan: () => Promise.resolve([
       { date: '2026-12-24', servings: 4, free_text: 'And', recipe: null, idea: null },
-      { date: '2026-12-23', servings: 2, free_text: null, recipe: { title: 'Quesadillas', total_minutes: 25 }, idea: null },
+      { date: '2026-12-23', servings: 2, free_text: null, recipe: { title: 'Quesadillas', total_minutes: 25, image_path: 'h1/r1/full.jpg', thumb_path: 'h1/r1/thumb.jpg' }, idea: null },
     ]),
     todos: () => Promise.resolve([
       { title: 'Uden dato', due_date: null },
@@ -37,6 +38,8 @@ function fake(over: Partial<WidgetDeps> = {}): WidgetDeps {
         event('Juleaften', '2026-12-24', '2026-12-25', true),
       ],
     }),
+    photos: () => Promise.resolve([{ title: 'Flæskestegssandwich', path: 'h1/r2/thumb.jpg' }]),
+    sign: (path) => Promise.resolve(`https://signed.test/${path}`),
     now: () => now,
     ...over,
   };
@@ -47,9 +50,11 @@ const get = (auth?: string, method = 'GET') =>
 Deno.test('the summary: dinner, due to-dos, the rest of today and distinct items to buy', async () => {
   const s = await summarise(member, fake());
   assert.equal(s.today, '2026-12-23');
-  assert.deepEqual(s.dinner, { title: 'Quesadillas', minutes: 25, servings: 2 });
-  assert.deepEqual(s.tomorrow, { title: 'And', minutes: null, servings: 4 });
-  assert.deepEqual(s.todos, { items: [{ title: 'For sent', overdue: true }, { title: 'I dag', overdue: false }], due: 2, open: 4 });
+  assert.equal(s.dinner?.image?.url, 'https://signed.test/h1/r1/thumb.jpg');
+  assert.match(s.dinner?.image?.id ?? '', /^[0-9a-f]{16}$/);
+  assert.deepEqual({ ...s.dinner, image: null }, { title: 'Quesadillas', minutes: 25, servings: 2, emoji: '🌮', image: null });
+  assert.deepEqual(s.tomorrow, { title: 'And', minutes: null, servings: 4, emoji: '🍗', image: null });
+  assert.deepEqual(s.todos, { items: [{ title: 'For sent', overdue: true }, { title: 'I dag', overdue: false }], next: [{ title: 'Senere' }, { title: 'Uden dato' }], due: 2, open: 4 });
   assert.deepEqual(s.events?.map((e) => e.title), ['Ferie', 'I gang', 'Bio']);
   assert.equal(s.shopping, 2);
 });
@@ -90,4 +95,32 @@ Deno.test('a database error gives a code, not its message', async () => {
 Deno.test('the key format matches what the app makes', () => {
   assert.ok(KEY.test(key));
   assert.ok(!KEY.test(`${key}x`));
+});
+
+Deno.test('free text loses its quote marks and borrows a photo of a dish like it', async () => {
+  const plan = () => Promise.resolve([{ date: '2026-12-23', servings: 2, free_text: '“Sandwich”', recipe: null, idea: null }]);
+  const s = await summarise(member, fake({ plan }));
+  assert.equal(s.dinner?.title, 'Sandwich');
+  assert.equal(s.dinner?.image?.url, 'https://signed.test/h1/r2/thumb.jpg');
+  const broken = await summarise(member, fake({ plan, photos: () => Promise.reject(new Error('down')) }));
+  assert.deepEqual([broken.dinner?.title, broken.dinner?.image, broken.dinner?.emoji], ['Sandwich', null, '🥪']);
+  const unsigned = await summarise(member, fake({ plan, sign: () => Promise.reject(new Error('down')) }));
+  assert.equal(unsigned.dinner?.image, null);
+});
+
+Deno.test('a borrowed photo is of the same kind of dish, or there is none', () => {
+  const titles = ['Fiskefrikadelle Sandwich', 'Flæskestegssandwich', 'Tacosuppe', 'Taco med kylling', 'Lasagnesuppe', 'Vegetar burritos', 'Kylling quesadillas med krydret tomatsauce', 'Salat med and og mango'];
+  const pick = (t: string) => pictureFor(t, titles.map((title) => ({ title, path: title })));
+  assert.equal(pick('sandwich'), 'Flæskestegssandwich');
+  assert.equal(pick('Taco'), 'Taco med kylling');
+  assert.equal(pick('Quesadillas med oksekød'), 'Kylling quesadillas med krydret tomatsauce');
+  assert.equal(pick('Vegetar lasagne'), null);
+  assert.equal(pick('And'), null);
+  assert.equal(pick('Rester'), null);
+  assert.equal(pick('Juleaften'), null);
+});
+
+Deno.test('the emoji says what the dish is before what is in it', () => {
+  const e = { Sandwich: '🥪', Kyllingesuppe: '🍲', 'Nudelsuppe med kylling': '🍜', 'Cheeseburgersuppe med grøntsager': '🍲', Tacosalat: '🥗', Juleaften: '🎄', 'Salat med and og mango': '🥗', Takeaway: '🥡', 'Noget nyt': '🍽️' };
+  for (const [title, emoji] of Object.entries(e)) assert.equal(emojiFor(title), emoji, title);
 });

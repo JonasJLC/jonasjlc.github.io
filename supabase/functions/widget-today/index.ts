@@ -29,10 +29,23 @@ function deps(): WidgetDeps {
       return m ? { householdId: m.household_id, userId: m.user_id, person: m.person } : null;
     },
     plan: async (household, dates) => rows<PlanRow>(await admin.from('sp_meal_plan_entries')
-      .select('date, servings, free_text, recipe:sp_recipes(title, total_minutes), idea:sp_dinner_ideas(title)')
+      .select('date, servings, free_text, recipe:sp_recipes(title, total_minutes, image_path, thumb_path), idea:sp_dinner_ideas(title, image_path)')
       .eq('household_id', household).in('date', dates)),
     todos: async (household) => rows(await admin.from('sp_todos').select('title, due_date').eq('household_id', household).is('completed_at', null).order('created_at')),
     shopping: async (household) => rows(await admin.from('sp_shopping_items').select('name, canonical_name').eq('household_id', household).eq('status', 'active')),
+    async photos(household) {
+      const [recipes, ideas] = await Promise.all([
+        admin.from('sp_recipes').select('title, image_path, thumb_path').eq('household_id', household).is('archived_at', null).not('image_path', 'is', null),
+        admin.from('sp_dinner_ideas').select('title, image_path').eq('household_id', household).not('image_path', 'is', null),
+      ]);
+      type Row = { title: string; image_path: string; thumb_path?: string | null };
+      return [...rows<Row>(recipes), ...rows<Row>(ideas)].map((r) => ({ title: r.title, path: r.thumb_path ?? r.image_path }));
+    },
+    // The paths come from the household's own rows above; the link lasts an hour, and the phone fetches it at once.
+    async sign(path) {
+      const { data } = await admin.storage.from('sp-recipes').createSignedUrl(path, 60 * 60);
+      return data?.signedUrl ?? null;
+    },
     calendar: (m) => calendarEvents({ ...m, isOwner: false, usage: noUsage }, { db: calendarDb(), key: feedKey, budgetMs: CALENDAR_BUDGET_MS }),
   };
 }

@@ -4,12 +4,15 @@
 import type { CalendarEvent, EventsResult } from '../calendar/logic.ts';
 import { copenhagenDate } from '../calendar/ics.ts';
 import { HttpError, json } from '../_shared/http.ts';
+import { emojiFor, pictureFor, type DishPhoto } from './dish.ts';
 
 export const MAX_TODOS = 6;
+export const MAX_NEXT = 5;
 export const MAX_EVENTS = 6;
 
 export interface Member { householdId: string; userId: string; person: 'a' | 'b' }
-export interface PlanRow { date: string; servings: number | null; free_text: string | null; recipe: { title: string; total_minutes: number | null } | null; idea: { title: string } | null }
+interface Photo { image_path: string | null; thumb_path: string | null }
+export interface PlanRow { date: string; servings: number | null; free_text: string | null; recipe: { title: string; total_minutes: number | null } & Photo | null; idea: { title: string; image_path: string | null } | null }
 export interface TodoRow { title: string; due_date: string | null }
 export interface ShoppingRow { name: string; canonical_name: string | null }
 
@@ -17,23 +20,35 @@ export interface WidgetDeps {
   member(keyHash: string): Promise<Member | null>;
   /** Plan entries on the given dates. */
   plan(householdId: string, dates: string[]): Promise<PlanRow[]>;
-  /** Every open to-do. */
+  /** Every open to-do, oldest first. */
   todos(householdId: string): Promise<TodoRow[]>;
   /** Rows still to buy. */
   shopping(householdId: string): Promise<ShoppingRow[]>;
   calendar(member: Member): Promise<EventsResult>;
+  /** Every recipe and idea in the household that has a photo. */
+  photos(householdId: string): Promise<DishPhoto[]>;
+  /** A short-lived address for a photo in the private bucket, or null. */
+  sign(path: string): Promise<string | null>;
   now?: () => Date;
 }
 
-export interface Dinner { title: string; minutes: number | null; servings: number }
+export interface Dinner {
+  title: string;
+  minutes: number | null;
+  servings: number;
+  /** Shown when there is no photo. */
+  emoji: string;
+  /** The dish's own photo, else one of a dish like it. `id` stays the same while the photo does, so the phone can keep its copy. */
+  image: { id: string; url: string } | null;
+}
 export interface TodaySummary {
   /** Copenhagen date the summary is for. */
   today: string;
   updatedAt: string;
   dinner: Dinner | null;
   tomorrow: Dinner | null;
-  /** Due today or overdue, oldest first. `due` counts all of them, `open` every open to-do. */
-  todos: { items: { title: string; overdue: boolean }[]; due: number; open: number };
+  /** `items`: due today or overdue, oldest first. `next`: the other open ones, in Lister's order. `due` counts all of them, `open` every open to-do. */
+  todos: { items: { title: string; overdue: boolean }[]; next: { title: string }[]; due: number; open: number };
   /** Today's events that have not ended. Null when the calendars could not be read. */
   events: { title: string; start: string; end: string; allDay: boolean }[] | null;
   /** Different items still to buy. */
@@ -50,14 +65,23 @@ export async function hashKey(key: string): Promise<string> {
 
 const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** The same names the app shows (lib/madplan/model.ts `dishOf`). */
-function dinnerOn(rows: readonly PlanRow[], date: string): Dinner | null {
+/** Quote marks typed around a whole dish name are left out. */
+const unquote = (s: string) => s.trim().replace(/^["'“”„«»]+(.*?)["'“”„«»]+$/, '$1').trim();
+
+/** The same names the app shows (lib/madplan/model.ts `dishOf`), with a picture. */
+async function dinnerOn(rows: readonly PlanRow[], date: string, photos: readonly DishPhoto[], sign: WidgetDeps['sign']): Promise<Dinner | null> {
   const row = rows.find((r) => r.date === date);
   if (!row) return null;
+  const title = row.recipe?.title ?? row.idea?.title ?? (unquote(row.free_text ?? '') || 'Aftensidé');
+  const path = row.recipe?.thumb_path ?? row.recipe?.image_path ?? row.idea?.image_path ?? pictureFor(title, photos);
+  // A photo that cannot be signed is only a missing picture, never a missing dinner.
+  const url = path ? await sign(path).catch(() => null) : null;
   return {
-    title: row.recipe?.title ?? row.idea?.title ?? (row.free_text || 'Aftensidé'),
+    title,
     minutes: row.recipe?.total_minutes || null,
     servings: row.servings ?? 2,
+    emoji: emojiFor(title),
+    image: path && url ? { id: (await hashKey(path)).slice(0, 16), url } : null,
   };
 }
 
@@ -76,22 +100,32 @@ export async function summarise(member: Member, deps: WidgetDeps): Promise<Today
   const now = deps.now?.() ?? new Date();
   const today = copenhagenDate(now);
   const tomorrow = nextDay(today);
-  const [plan, todos, shopping, calendar] = await Promise.all([
+  const [plan, todos, shopping, calendar, photos] = await Promise.all([
     deps.plan(member.householdId, [today, tomorrow]),
     deps.todos(member.householdId),
     deps.shopping(member.householdId),
     // A calendar problem must not take dinner and to-dos down with it.
     deps.calendar(member).catch(() => null),
+    deps.photos(member.householdId).catch(() => []),
   ]);
   const due = todos
     .filter((t): t is TodoRow & { due_date: string } => t.due_date !== null && t.due_date <= today)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
+  // Lister's order (lib/todo/model.ts `homeTodos`): with a date soonest first, then without one newest first.
+  const later = todos.filter((t) => t.due_date !== null && t.due_date > today).sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+  const undated = todos.filter((t) => t.due_date === null).reverse();
+  const [dinner, dinnerTomorrow] = await Promise.all([today, tomorrow].map((d) => dinnerOn(plan, d, photos, deps.sign)));
   return {
     today,
     updatedAt: now.toISOString(),
-    dinner: dinnerOn(plan, today),
-    tomorrow: dinnerOn(plan, tomorrow),
-    todos: { items: due.slice(0, MAX_TODOS).map((t) => ({ title: t.title, overdue: t.due_date < today })), due: due.length, open: todos.length },
+    dinner,
+    tomorrow: dinnerTomorrow,
+    todos: {
+      items: due.slice(0, MAX_TODOS).map((t) => ({ title: t.title, overdue: t.due_date < today })),
+      next: [...later, ...undated].slice(0, MAX_NEXT).map((t) => ({ title: t.title })),
+      due: due.length,
+      open: todos.length,
+    },
     events: calendar && restOfToday(calendar.events, today, now),
     shopping: new Set(shopping.map((s) => s.canonical_name || s.name.trim().toLowerCase())).size,
   };
