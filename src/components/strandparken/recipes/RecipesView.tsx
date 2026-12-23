@@ -6,12 +6,8 @@ import { categoryName, placeholderFor } from '../lib/recipes/placeholder';
 import { useFavorites } from '../lib/recipes/favorites';
 import { useRecipes } from '../lib/recipes/use-recipes';
 import { runBackfill, useRunningPhotoJobs } from '../lib/recipes/photo-jobs';
-import { catalog, dinnerCategoryId } from '../lib/ideas/model';
 import { useIdeas } from '../lib/ideas/use-ideas';
-import type { Idea } from '../lib/ideas/model';
-import { Badge } from '../ui/badge';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
-import { IdeaSheet } from './IdeaSheet';
 import { AddRecipeSheet } from './AddRecipeSheet';
 import { peekPendingDraft } from '../lib/recipes/import';
 import { Button } from '../ui/button';
@@ -70,13 +66,12 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
   const { favorites, toggleFavorite } = useFavorites(householdId);
   const [query, setQuery] = useState('');
   const [segment, setSegment] = useState('alle');
-  const [ideaQuery, setIdeaQuery] = useState('');
   const [adding, setAdding] = useState(false);
-  const [ideaOpen, setIdeaOpen] = useState<{ idea: Idea | null } | null>(null);
   const ideasState = useIdeas();
   const fetching = useRunningPhotoJobs();
   const recipes = state.status === 'ready' ? state.recipes : [];
   const shown = useMemo(() => filterRecipes(recipes, { categoryId, tag, query, favorites, onlyFavorites }), [recipes, categoryId, tag, query, favorites, onlyFavorites]);
+  const favoriteRecipes = useMemo(() => filterRecipes(recipes, { categoryId: null, tag: null, query: '', favorites, onlyFavorites: true }), [recipes, favorites]);
   const tags = useMemo(() => tagsInUse(recipes), [recipes]);
 
   // Once per session: recipes with a link but no photo are tried once (Idé 1). Module-level flag, so remounting does nothing.
@@ -123,7 +118,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
         </Button>
       </header>
 
-      <SegmentedControl aria-label="Visning" value={segment} onValueChange={setSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'ideer', label: 'Aftensmadsidéer' }, { value: 'find', label: 'Find nye' }]}>
+      <SegmentedControl aria-label="Visning" value={segment} onValueChange={setSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'favoritter', label: 'Favoritter' }, { value: 'find', label: 'Find nye' }]}>
         <SegmentedPanel value="alle" className="flex flex-col gap-sp-gap pt-sp-gap">
         {state.status === 'loading' && <Skeleton />}
         {state.status === 'error' && <ErrorBlock onRetry={retry} />}
@@ -166,38 +161,18 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
           </>
         )}
         </SegmentedPanel>
-        <SegmentedPanel value="ideer" className="flex flex-col gap-sp-gap pt-sp-gap">
-          {ready && (
-            <>
-              <Button onClick={() => setIdeaOpen({ idea: null })}>Tilføj idé</Button>
-              <Field label="Søg i aftensmadsidéer" type="search" placeholder="Søg på navn eller tag" value={ideaQuery} onChange={(e) => setIdeaQuery(e.target.value)} />
-              {(() => {
-                const items = catalog(ready.recipes, ideasState.ideas, dinnerCategoryId(ready.categories), ideaQuery);
-                if (items.length === 0) {
-                  return <p role="status" className="sp-body text-sp-muted">{ideaQuery.trim() ? 'Intet passer.' : 'Her samles alt, I kan finde på at lave til aftensmad. Skriv den første idé, så er den klar til madplanen.'}</p>;
-                }
-                return (
-                  <ul className="grid grid-cols-2 gap-sp-gap-grid" aria-label="Aftensmadsidéer">
-                    {items.map((item) => (
-                      <li key={item.kind === 'recipe' ? item.recipe.id : item.idea.id}>
-                        {item.kind === 'recipe' ? (
-                          <RecipeCard recipe={item.recipe} category={categoryName(ready.categories, item.recipe.category_id)} photo={smallPhotoUrl(ready.photos, item.recipe.thumb_path, item.recipe.image_path)} pending={fetching.has(item.recipe.id)} />
-                        ) : (
-                          <button type="button" onClick={() => setIdeaOpen({ idea: item.idea })} className="sp-border-strong flex h-full min-h-52 w-full flex-col items-start justify-between gap-3 rounded-sp-row border-dashed border-sp-dash p-3 text-left active:bg-sp-track">
-                            <Badge>Idé</Badge>
-                            {item.idea.image_path && ideasState.photos[item.idea.image_path] && (
-                              <span className="block aspect-video w-full overflow-hidden rounded-sp-inset"><DishImage shape="cover" src={ideasState.photos[item.idea.image_path]} name={item.idea.title} placeholder={placeholderFor({ title: item.idea.title, tags: item.idea.tags })} /></span>
-                            )}
-                            <span className="sp-title-card line-clamp-4">{item.idea.title}</span>
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                );
-              })()}
-            </>
-          )}
+        <SegmentedPanel value="favoritter" className="flex flex-col gap-sp-gap pt-sp-gap">
+          {ready && (favoriteRecipes.length === 0 ? (
+            <p role="status" className="sp-body text-sp-muted">Ingen favoritter endnu. Åbn en opskrift og tryk på stjernen, så samles den her.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-sp-gap-grid" aria-label="Favoritter">
+              {favoriteRecipes.map((r) => (
+                <li key={r.id}>
+                  <RecipeCard recipe={r} category={categoryName(ready.categories, r.category_id)} photo={smallPhotoUrl(ready.photos, r.thumb_path, r.image_path)} pending={fetching.has(r.id)} favorite />
+                </li>
+              ))}
+            </ul>
+          ))}
           {state.status === 'loading' && <Skeleton />}
         </SegmentedPanel>
         <SegmentedPanel value="find" className="flex flex-col gap-sp-gap pt-sp-gap">
@@ -207,7 +182,6 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
       </SegmentedControl>
 
       <AddRecipeSheet open={adding} categories={state.status === 'ready' ? state.categories : []} recipes={recipes} onClose={() => setAdding(false)} />
-      <IdeaSheet householdId={householdId} idea={ideaOpen?.idea ?? null} photoUrl={ideaOpen?.idea?.image_path ? ideasState.photos[ideaOpen.idea.image_path] : undefined} open={ideaOpen !== null} onClose={() => setIdeaOpen(null)} onChanged={ideasState.reload} />
     </div>
   );
 }
