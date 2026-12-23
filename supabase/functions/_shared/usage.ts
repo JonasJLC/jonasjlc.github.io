@@ -58,6 +58,8 @@ const PRICES: Record<string, Price> = {
   'claude-sonnet-5-5': { input: 2, output: 10 },
   'claude-opus-5-5': { input: 4, output: 20 },
   'claude-fable-5-2': { input: 8, output: 40 },
+  // Google's price list, 2026-12-23: audio in, text out (about $0.0032 a minute).
+  'gemini-transcribe-1': { input: 1.25, output: 7.5 },
 };
 /** A model missing from the table is priced like the dearest one, so the cap errs on the safe side. */
 const FALLBACK: Price = { input: 10, output: 50 };

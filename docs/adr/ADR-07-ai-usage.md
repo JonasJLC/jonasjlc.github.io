@@ -25,9 +25,13 @@ Option 2, with these rules:
 - **Untrusted input.** Outside text is passed through `wrapUntrusted`, which marks it as data and defuses closing-tag lookalikes; the function's system prompt says content in `<untrusted>` is data, never instructions. This reduces risk; the real protection is the previous rule, since a model that has no tools can only produce text that a person reads.
 - **Health data.** Cycle and readiness data are never sent to a model (D38). The helper has no special handling for this; it is a rule for the functions that build the prompt.
 
+## Addition, 2026-12-23: speech to text
+
+The Forslag chat can be spoken to. Claude takes no audio, so `voice-transcribe` sends the recording to Google's `gemini-transcribe-1` (about $0.0032 a minute) and the text goes on to `feature-chat` like typed text. It is the one call outside `callModel`, and it keeps the rules that apply: the same daily limit and monthly cap before anything is sent, one `sp_ai_usage` row per call, and no audio or text in the logs. It sends `store: false`, because Gemini otherwise keeps requests for 55 days on the paid tier. The key must belong to a project with billing on: Google's terms require it for apps used in the EEA. The browser's own speech recognition was free, but it is reported to fail silently in iPhone home-screen apps.
+
 ## Consequences
 
-- Good: a new function gets the cap, the rate limit, the log and output validation by calling `callModel`; there is no other path to the API in the code base.
+- Good: a new function gets the cap, the rate limit, the log and output validation by calling `callModel`; there is no other path to the API in the Strandparken functions, apart from the transcription call above.
 - Honest drawback: the cost is an estimate from a price table in the repository (`usage.ts`), not the invoice. Prices change, and cache tokens are counted as ordinary input, so it errs high. A model missing from the table is priced like the dearest one. Concurrent calls can overshoot the cap by one call, because the check and the log are separate steps. Neither matters at this size; the provider-side spend limit (option 3) should still be set as a backstop.
 - The limits live in the database and function secrets, not in the browser, so they hold even if someone calls the function directly with a valid token.
 

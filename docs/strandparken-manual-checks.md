@@ -209,3 +209,16 @@ The calendar stays off until `SP_FEED_KEY` is set.
 - [ ] The `calendar` function logs only show lines like `calendar events ok sources=2 stale=0 123ms`, with no URL, host or event title.
 - [ ] Optional: watch the function's CPU time on the two real feeds. If one is slow, move the refresh to a `pg_cron` job (see the backlog).
 
+## Forslag: tal i stedet for at skrive (23 Dec 2026)
+
+Do these on both iPhones, in the installed app. Recording in home-screen apps has a history of iOS bugs, and only a real phone shows whether it works.
+
+- [ ] Tap "Tal". iOS asks for the microphone; after "Tillad" the row shows "Optager" and a running clock.
+- [ ] Say a wish in Danish and tap "Færdig". The words appear as your message, the chat answers in text, and the keyboard stays closed. This also proves that Gemini accepts the iPhone's recording format.
+- [ ] Names and tabs are spelled right (Strandparken, Madplan, Opskrifter). If not, add words to `VOCABULARY` in `supabase/functions/voice-transcribe/logic.ts`.
+- [ ] "Fortryd" drops the recording and nothing is sent. The orange microphone dot goes away after both "Færdig" and "Fortryd".
+- [ ] Lock the phone or switch app while recording: the recording is dropped, and coming back shows "Optagelsen stoppede …".
+- [ ] Let it run for two minutes: it stops and sends by itself.
+- [ ] Refuse the microphone: a message says how to allow it, and typing still works.
+- [ ] VoiceOver says "Optager" once, not every second.
+- [ ] `sp_ai_usage` has a `voice-transcribe` row with token counts that vary with the length. A row with exactly 3000 input tokens means Gemini's usage field was not found.

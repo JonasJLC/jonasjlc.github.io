@@ -109,13 +109,14 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 |---|---|---|
 | `feature-chat` | Ferieplan, Strandparken | Turns a feature wish into a structured request, asking one follow-up question if needed. Saves nothing. |
 | `create-issue` | Ferieplan, Strandparken | Posts a saved request to a GitHub issue, labelled `forslag` (and `strandparken` for Strandparken requests). Only the structured request is published, never the chat, emails or surnames. |
+| `voice-transcribe` | Strandparken | Turns a recording from the Forslag chat into text with Google Gemini (`gemini-transcribe-1`). Stores nothing, and asks Google not to store the recording. |
 | `destination-tips` | Ferieplan | Reads the Danish foreign ministry's travel advice (um.dk) for a destination and summarises entry, health and local rules. Saves nothing. |
 | `sp-status` | Strandparken | Returns who the caller is and how much of the AI budget is left. Makes no model call; used as the deploy smoke test. |
 | `recipe-import` | Strandparken | Turns pasted text, a screenshot or a link into a recipe. For links it reads schema.org recipe data first and falls back to the page text. |
 | `recipe-image` | Strandparken | Fetches a recipe photo for the browser to resize and upload (no model call). |
 | `meal-suggest` | Strandparken | Picks a dinner for an empty day from candidate recipes sent by the app. |
 
-Every function has `verify_jwt = false` because it checks the caller's token and household membership itself. The Strandparken functions do this in `_shared/guard.ts` and call the model only through `_shared/anthropic.ts`, which enforces these limits (ADR-07):
+Every function has `verify_jwt = false` because it checks the caller's token and household membership itself. The Strandparken functions do this in `_shared/guard.ts` and call the model only through `_shared/anthropic.ts`, which enforces the limits below (ADR-07). `voice-transcribe` calls Gemini itself, under the same limits:
 
 - 60 AI calls per person per day, then `429 rate_limited`.
 - 50 kr. per household per month, then `402 budget_exceeded`.
@@ -126,6 +127,7 @@ Function secrets, set with `supabase secrets set NAME=value` and never committed
 | Secret | Needed by | Default |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | All AI functions | – |
+| `GEMINI_API_KEY` | `voice-transcribe`. The key's Google project must have billing on: Google's terms require the paid tier for apps used in the EEA | – |
 | `GITHUB_ISSUES_TOKEN` | `create-issue` (fine-grained token, this repo only, Issues read/write) | – |
 | `SP_AI_MODEL` | Strandparken text calls | `claude-haiku-5-5` |
 | `SP_AI_MODEL_VISION` | `recipe-import` screenshots | `claude-sonnet-5-5` |

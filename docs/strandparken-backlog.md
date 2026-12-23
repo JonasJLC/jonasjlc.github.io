@@ -4,6 +4,7 @@ Things found or deferred while building, outside the delivery plan in the design
 
 ## Before first real use
 
+- **Try speech in Forslag on both phones (23 Dec).** `voice-transcribe` is deployed and `GEMINI_API_KEY` is set, but no real recording has been through Gemini yet. Go through "Forslag: tal i stedet for at skrive" in `strandparken-manual-checks.md`.
 - **Try Forslag in Strandparken on both phones:** a real chat, the GitHub issue (labels `forslag` and `strandparken`, first name only), the other phone seeing it live, Jonas changing status and replying, and `/ferie/` Forslag still listing only Ferieplan requests.
 - **Try `recipe-import` on more pages.** It has been used in production: 4 recipes saved (3 from links), 4 model calls (2 screenshot or vision calls on `claude-sonnet-5-5`, 2 on `claude-haiku-5-5`), no errors, 0.44 kr. in total as of 24 Nov. Still untested: a page without schema.org data, and a pasted social caption. Spike R7 (cost and quality on 20 real imports) is still open.
 - **Try `meal-suggest` (2.2):** `Foreslå ret` on an empty day with a few recipes saved. It had never been called in production as of 24 Nov; the structured-output schema (an enum of candidate ids) has only run against test doubles. Neither person has filled in a profile (dislikes, preferences) yet.

@@ -62,6 +62,7 @@ export function ForslagView({ householdId }: { householdId: string | null }) {
           <SegmentedPanel value="ny" forceMount className="data-[state=inactive]:hidden">
             <Chat
               householdId={board?.householdId ?? householdId}
+              active={segment === 'ny'}
               onSaved={() => { notify('Forslaget er gemt'); setSegment('alle'); void reload(); }}
             />
           </SegmentedPanel>

@@ -1,7 +1,9 @@
-import { Send } from 'lucide-react';
+import { Mic, Send, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { areaLabel, askChat, saveRequest, type ChatMessage, type Draft } from '../lib/forslag';
 import { cn } from '../lib/utils';
+import { clock, joinWords } from '../lib/voice/model';
+import { useVoice } from '../lib/voice/use-voice';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Icon } from '../ui/icon';
@@ -9,10 +11,15 @@ import { Textarea } from '../ui/textarea';
 
 const MAX = 2000;
 
-const GREETING = 'Hvad kunne du ønske dig, at Strandparken kunne? Skriv det med dine egne ord.';
+const GREETING = 'Hvad kunne du ønske dig, at Strandparken kunne? Sig eller skriv det med dine egne ord.';
 
-/** The chat that turns a wish into a structured request, which is saved only after the person confirms it. */
-export function Chat({ householdId, onSaved }: { householdId: string | null; onSaved: () => void }) {
+const TOO_LONG = 'Det blev lidt for langt. Kort det ned, og tryk Send.';
+
+/**
+ * The chat that turns a wish into a structured request, which is saved only after the person confirms it. A message is
+ * typed or spoken; spoken words are sent as soon as they are text. `active` is false while the chat is out of sight.
+ */
+export function Chat({ householdId, active, onSaved }: { householdId: string | null; active: boolean; onSaved: () => void }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [text, setText] = useState('');
@@ -20,15 +27,24 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const voice = useVoice({ active, onText: (spoken) => void send(joinWords(text, spoken), 'voice') });
+  const listening = voice.state !== 'idle';
 
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, draft, busy]);
+  }, [messages, draft, busy, voice.state]);
 
-  const send = async () => {
-    const content = text.trim();
+  const send = async (raw: string, by: 'keyboard' | 'voice') => {
+    const content = raw.trim();
     if (!content || busy) return;
+    if (content.length > MAX) {
+      setText(content);
+      setError(TOO_LONG);
+      return;
+    }
+    // A typed message replaces a recording that failed, so its error goes too.
+    if (by === 'keyboard') voice.cancel();
     const next: ChatMessage[] = [...messages, { role: 'user', content }];
     setMessages(next);
     setText('');
@@ -50,7 +66,8 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
       setError(e instanceof Error ? e.message : 'Noget gik galt. Prøv igen.');
     } finally {
       setBusy(false);
-      inputRef.current?.focus();
+      // After speaking, focus stays on the mic button: moving it here would open the phone's keyboard.
+      if (by === 'keyboard') inputRef.current?.focus();
     }
   };
 
@@ -70,7 +87,7 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
     }
   };
 
-  const reset = () => { setMessages([]); setDraft(null); setError(null); setText(''); };
+  const reset = () => { setMessages([]); setDraft(null); setError(null); setText(''); voice.cancel(); };
 
   return (
     <div className="flex flex-col gap-sp-gap">
@@ -84,6 +101,7 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
         <Bubble who="assistant">{GREETING}</Bubble>
         {messages.map((m, i) => <Bubble key={i} who={m.role}>{m.content}</Bubble>)}
         {busy && <p role="status" className="sp-small px-1 text-sp-muted">Tænker …</p>}
+        {voice.state === 'transcribing' && <p role="status" className="sp-small px-1 text-sp-muted">Skriver det ned …</p>}
       </div>
 
       {draft && (
@@ -100,13 +118,13 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button inCard onClick={() => void save()} disabled={busy || !householdId}>Gem forslag</Button>
+            <Button inCard onClick={() => void save()} disabled={busy || listening || !householdId}>Gem forslag</Button>
             <Button variant="quiet" onClick={() => inputRef.current?.focus()}>Ret noget</Button>
           </div>
         </Card>
       )}
 
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (!listening) void send(text, 'keyboard'); }}>
         <label htmlFor="forslag-input" className="sr-only">Dit ønske eller svar</label>
         <Textarea
           id="forslag-input"
@@ -116,20 +134,62 @@ export function Chat({ householdId, onSaved }: { householdId: string | null; onS
           rows={3}
           placeholder={messages.length ? 'Skriv dit svar …' : 'F.eks. “Jeg vil gerne kunne se, hvem der har købt ind sidst”'}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
-          disabled={busy}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(text, 'keyboard'); } }}
+          disabled={busy || listening}
         />
-        {error && <p role="alert" className="sp-small text-sp-danger">{error}</p>}
+        {(error ?? voice.error) && <p role="alert" className="sp-small text-sp-danger">{error ?? voice.error}</p>}
+        {voice.retry && !busy && <Button variant="outline" className="self-start" onClick={voice.retry}>Send optagelsen igen</Button>}
         <div className="flex items-center justify-between gap-2">
-          {messages.length > 0
-            ? <Button variant="quiet" onClick={reset} disabled={busy}>Start forfra</Button>
-            : <span />}
-          <Button type="submit" inCard disabled={busy || !text.trim()}>
-            <Icon icon={Send} size={18} />Send
-          </Button>
+          {listening
+            ? <Button variant="quiet" onClick={voice.cancel}>Fortryd</Button>
+            : messages.length > 0
+              ? <Button variant="quiet" onClick={reset} disabled={busy}>Start forfra</Button>
+              : <span />}
+          <div className="flex items-center gap-2">
+            {voice.state === 'recording' && <RecordingClock />}
+            {voice.supported && (
+              // One button throughout, aria-disabled rather than disabled, so keyboard focus is never lost.
+              <Button
+                variant={voice.state === 'recording' ? 'primary' : 'outline'}
+                inCard
+                aria-disabled={busy || voice.state === 'starting' || voice.state === 'transcribing'}
+                onClick={() => {
+                  if (voice.state === 'recording') void voice.finish();
+                  else if (voice.state === 'idle' && !busy) { setError(null); void voice.start(); }
+                }}
+              >
+                <Icon icon={voice.state === 'recording' ? Square : Mic} size={18} />{voice.state === 'recording' ? 'Færdig' : 'Tal'}
+              </Button>
+            )}
+            {!listening && (
+              <Button type="submit" inCard disabled={busy || !text.trim()}>
+                <Icon icon={Send} size={18} />Send
+              </Button>
+            )}
+          </div>
         </div>
+        {voice.supported && (
+          <p className="sp-caption text-sp-muted">Når du taler, sendes optagelsen til Google for at blive til tekst. Appen gemmer den ikke.</p>
+        )}
       </form>
     </div>
+  );
+}
+
+/** Shows that the microphone is on. Screen readers hear "Optager" once, not every second. */
+function RecordingClock() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds((Date.now() - started) / 1000), 500);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="sp-small flex items-center gap-2 whitespace-nowrap text-sp-ink">
+      <span aria-hidden="true" className="size-2.5 rounded-sp-pill bg-sp-danger" />
+      <span role="status">Optager</span>
+      <span aria-hidden="true" className="tabular-nums text-sp-muted">{clock(seconds)}</span>
+    </p>
   );
 }
 
