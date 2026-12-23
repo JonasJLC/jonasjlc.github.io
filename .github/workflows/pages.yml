@@ -6,6 +6,10 @@ on:
   pull_request:
   # forslag.yml starts this after a merge: a merge made with GITHUB_TOKEN triggers no push run.
   workflow_dispatch:
+    inputs:
+      issue:
+        description: Forslag issue to report the result on (optional)
+        type: string
 
 permissions:
   contents: read
@@ -82,3 +86,27 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+
+  report:
+    name: Report on the forslag issue
+    # Not when cancelled: then a newer push to main took over and deploys this commit too.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.issue != '' }}
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ inputs.issue }}
+          RESULT: ${{ needs.deploy.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$RESULT" = success ]; then
+            text="Live."
+          else
+            text="The deploy failed, so the site still shows the previous version."
+          fi
+          gh issue comment "$NUMBER" --body "$text [Workflow run]($RUN_URL)"
