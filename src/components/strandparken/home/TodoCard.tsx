@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ListChecks } from 'lucide-react';
 import { todayIso } from '../lib/madplan/dates';
 import { dueLabel, homeTodos, isOverdue } from '../lib/todo/model';
 import { useTodos } from '../lib/todo/use-todos';
@@ -21,7 +21,12 @@ export function TodoCard({ householdId }: { householdId: string | null }) {
   return (
     <section aria-labelledby="home-todo-title" className="flex flex-col gap-2 rounded-sp-card bg-sp-surface p-sp-pad-card">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="home-todo-title" className="sp-title-section">To-do</h2>
+        <h2 id="home-todo-title" className="sp-title-section flex items-center gap-2">
+          <span aria-hidden className="flex size-8 items-center justify-center rounded-sp-inset bg-sp-primary-tint text-sp-primary">
+            <Icon icon={ListChecks} size={18} />
+          </span>
+          To-do
+        </h2>
         <a href="#lister/todo" className="sp-small inline-flex min-h-sp-target items-center gap-1 text-sp-primary">
           {more > 0 ? `Se alle (+${more})` : 'Se alle'}
           <Icon icon={ChevronRight} size={16} />

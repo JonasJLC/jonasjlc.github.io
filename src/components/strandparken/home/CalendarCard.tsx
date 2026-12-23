@@ -85,7 +85,7 @@ export function CalendarCard({ householdId, onAdd }: { householdId: string | nul
       <a
         href={href}
         aria-label={summary(result.events, now)}
-        className="grid grid-cols-2 gap-3 rounded-sp-card bg-sp-surface px-sp-pad-card py-3.5 active:bg-sp-track"
+        className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-sp-card bg-sp-surface px-sp-pad-card py-4 active:bg-sp-track [&>span:nth-child(2)]:border-l [&>span:nth-child(2)]:border-sp-line-soft [&>span:nth-child(2)]:pl-4"
         {...(href.startsWith('https:') ? { target: '_blank', rel: 'noopener' } : {})}
       >
         <Day name="I dag" event={next} none="Ingen flere i dag" />
