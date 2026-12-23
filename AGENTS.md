@@ -22,6 +22,7 @@ The Strandparken household app lives at `/strandparken/`: page in `src/pages/str
 - Do not add frameworks, client islands, runtime dependencies, secrets, private URLs, generated debug output, or unrelated assets. The one exception is `/ferie/`, which is a React island (`src/pages/ferie/index.astro`, `src/components/ferie/`) using Tailwind and shadcn/ui; keep React and Tailwind confined to that route and to `src/styles/ferie.css`. `/strandparken/` is the second exception, built the same way (`src/pages/strandparken/index.astro`, `src/components/strandparken/`, `src/styles/strandparken.css`); React, Tailwind and shadcn/ui stay confined to `/ferie/` and `/strandparken/`. `/ferie/` and `/strandparken/` also use `@supabase/supabase-js`, with one shared client and sign-in in `src/lib/supabase/`; only the public URL and publishable key may be committed (`src/lib/supabase/config.ts`), never a service_role or secret key. Schema changes go in `supabase/migrations/`.
 - Preserve unrelated working-tree changes. Stage only files belonging to the task.
 - Read `.github/workflows/pages.yml` when changing CI; it installs with the frozen lockfile, runs the Astro build, and verifies `dist/gave/index.html`, `dist/gave/advent/index.html`, `dist/ferie/index.html` and `dist/strandparken/index.html`.
+- `.github/workflows/forslag.yml` builds, reviews and merges new Forslag issues without a person looking. Its merge job has the list of paths it may merge; do not widen that list or remove a check unless asked.
 
 ## Git and deployment
 

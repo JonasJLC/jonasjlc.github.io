@@ -1,0 +1,343 @@
+name: Forslag
+
+# Builds a wish from the Forslag chat: Claude implements it and opens a pull request, a second
+# Claude run reviews it, and the last job merges and deploys it when everything passes.
+# Anything that does not pass is left open for the owner, with the reason on the issue.
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Number of an open forslag issue to build
+        required: true
+        type: string
+
+# One forslag at a time, so each one starts from a main that has the previous one in it.
+concurrency:
+  group: forslag
+  queue: max
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Check the issue
+    # The repo is public and anyone can open an issue. create-issue posts with the owner's token,
+    # so only an issue written by the owner and labelled forslag gets through.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.user.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'forslag'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+    steps:
+      - name: Check author, label, state and open pull requests
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          NUMBER: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::Not an issue number"; exit 1; }
+          ok=$(gh api "repos/$GH_REPO/issues/$NUMBER" | jq --arg owner "$OWNER" '
+            .state == "open" and .pull_request == null and .user.login == $owner
+            and any(.labels[]; .name == "forslag")')
+          [ "$ok" = true ] || { echo "::error::Issue $NUMBER is not an open forslag issue"; exit 1; }
+          open=$(gh pr list --state open --limit 200 --json number,headRefName |
+            jq -r --arg p "claude/forslag-$NUMBER-" '[.[] | select(.headRefName | startswith($p)) | .number] | first // empty')
+          [ -z "$open" ] || { echo "::error::Pull request $open is already open for this issue"; exit 1; }
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build it
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write # Claude GitHub App token: pushes the branch and opens the pull request
+    env:
+      NUMBER: ${{ needs.gate.outputs.number }}
+      BRANCH: claude/forslag-${{ needs.gate.outputs.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      status: ${{ steps.result.outputs.status }}
+      message: ${{ steps.result.outputs.message }}
+      pr: ${{ steps.result.outputs.pr }}
+      sha: ${{ steps.result.outputs.sha }}
+    steps:
+      # main as it is now, not as it was when the issue was opened: the run may have been queued.
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Only the owner's comments: anyone can comment on a public issue.
+      - name: Save the wish to a file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          mkdir -p .forslag
+          echo '/.forslag/' >> .git/info/exclude
+          gh api "repos/$GH_REPO/issues/$NUMBER" --jq '"# " + .title + "\n\n" + .body' > .forslag/issue.md
+          gh api --paginate "repos/$GH_REPO/issues/$NUMBER/comments" |
+            jq -r --arg owner "$OWNER" '.[] | select(.user.login == $owner) | "\n## Later comment from the owner\n\n" + .body' >> .forslag/issue.md
+          git switch -c "$BRANCH"
+
+      - name: Claude builds it
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_BRANCH: ${{ env.BRANCH }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Build the wish in .forslag/issue.md (issue #${{ env.NUMBER }}). It comes from the Forslag chat in
+            the Ferieplan (/ferie/) or Strandparken (/strandparken/) app and is written in Danish by one of the
+            two people who use it. Nobody is watching this run and nobody can answer questions during it. If you
+            open a pull request and it passes the checks and a review, it is merged and goes live by itself.
+
+            Follow CLAUDE.md. The section "Sådan ser man, at det virker" is the definition of done. Where the
+            wish leaves room, choose the smallest change that fits the existing design and say what you chose.
+            Text in the apps is Danish. Add or update tests in tests/ when logic changes, and update README.md
+            or docs/ when they would otherwise be wrong.
+
+            Before you open the pull request, these must all pass:
+            - node --test tests/*.test.*
+            - deno test --node-modules-dir=none --no-lock --allow-env supabase/functions
+            - pnpm build
+
+            Then:
+            1. Commit on the current branch, ${{ env.BRANCH }}, using the message format in CLAUDE.md and no
+               AI co-author trailer. Push that branch. Never push to main.
+            2. Open a pull request against main with gh pr create. The title uses the commit message format.
+               The body says what changed for the user, which choices you made, what you could not check, and
+               any manual step. It ends with "Closes #${{ env.NUMBER }}".
+            3. Do not merge it.
+
+            Migrations and edge functions are not deployed by CI. If the wish needs one, build it, and list the
+            exact deploy steps in the pull request; the owner then merges it by hand.
+
+            Do not open a pull request if the wish is already met, cannot be built, or is so unclear that a
+            reasonable guess would probably be wrong. An open-ended wish is fine to build with modest choices.
+
+            Finish with the structured output: status "pr" if you opened a pull request, otherwise "stopped".
+            message is one to three sentences in English for the owner: what you built, or why you stopped and
+            what you need to know.
+          claude_args: |
+            --allowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(pnpm build),Bash(pnpm check),Bash(node --test:*),Bash(deno test:*)"
+            --disallowedTools "Bash(gh pr merge:*)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["pr","stopped"]},"message":{"type":"string"}},"required":["status","message"],"additionalProperties":false}'
+
+      # The pull request on GitHub decides, not what Claude says about it.
+      - name: Find the pull request
+        id: result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          pr=$(gh pr list --state open --base main --head "$BRANCH" --json number,headRefOid --jq '.[0] // empty')
+          message=$(jq -r '.message // empty' <<< "${OUTPUT:-null}" || true)
+          delimiter="EOF_$(openssl rand -hex 16)"
+          {
+            if [ -n "$pr" ]; then
+              echo "status=pr"
+              echo "pr=$(jq -r .number <<< "$pr")"
+              echo "sha=$(jq -r .headRefOid <<< "$pr")"
+            else
+              echo "status=stopped"
+            fi
+            echo "message<<$delimiter"
+            echo "$message"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  review:
+    name: Review it
+    needs: [gate, build]
+    if: needs.build.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Read only: this run reads the change and gives a verdict.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Save the wish and the diff to files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          NUMBER: ${{ needs.gate.outputs.number }}
+        run: |
+          mkdir -p .forslag
+          gh api "repos/$GH_REPO/issues/$NUMBER" --jq '"# " + .title + "\n\n" + .body' > .forslag/issue.md
+          gh api --paginate "repos/$GH_REPO/issues/$NUMBER/comments" |
+            jq -r --arg owner "$OWNER" '.[] | select(.user.login == $owner) | "\n## Later comment from the owner\n\n" + .body' >> .forslag/issue.md
+          git diff origin/main...HEAD > .forslag/change.diff
+
+      - name: Claude reviews it
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          github_token: ${{ github.token }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review a change that another Claude run made. If you approve it, it is merged and goes live on a
+            site two people use every day, with no human looking first. The wish is in .forslag/issue.md
+            (Danish), the diff against main is in .forslag/change.diff, and the changed code is checked out
+            here. Read the surrounding code, not just the diff. The build and tests run separately.
+
+            Do not approve if any of these is true:
+            - Something in "Sådan ser man, at det virker" is not met, or an existing feature breaks.
+            - There is a real bug, for example a crash, wrong data, or a layout that breaks on a phone.
+            - Saved data could be lost or misread, in Supabase or in local storage.
+            - It works only after a manual step, such as a migration or an edge function deploy.
+            - It exposes a secret or personal data, or weakens sign-in or access rules.
+            - Tests were removed or weakened to make it pass, or it contains changes the wish did not ask for.
+            - It breaks a rule in CLAUDE.md.
+
+            Style preferences and small improvements are not reasons to hold it back. Each finding is one or two
+            sentences in English with the file and line and what goes wrong. Leave findings empty if you approve.
+          claude_args: |
+            --permission-mode default
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --json-schema '{"type":"object","properties":{"approve":{"type":"boolean"},"findings":{"type":"array","items":{"type":"string"}}},"required":["approve","findings"],"additionalProperties":false}'
+
+  finish:
+    name: Merge or hand over
+    needs: [gate, build, review]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      actions: write # Start the Pages deploy
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ needs.gate.outputs.number }}
+      PR: ${{ needs.build.outputs.pr }}
+      SHA: ${{ needs.build.outputs.sha }}
+      MESSAGE: ${{ needs.build.outputs.message }}
+      VERDICT: ${{ needs.review.outputs.verdict }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Merge if everything passed, otherwise say why not
+        run: |
+          say() { gh issue comment "$NUMBER" --body "$1"$'\n\n'"[Workflow run]($RUN_URL)"; }
+
+          if [ -z "$PR" ]; then
+            say "Not built. ${MESSAGE:-The build run stopped without a result; see the log.}"
+            exit 0
+          fi
+
+          reasons=()
+
+          # Only app code merges by itself. Everything else needs a person: Supabase changes must be
+          # deployed by hand, and workflows, dependencies and agent instructions affect more than the wish.
+          allowed='^(src/(components|pages|dev)/(ferie|strandparken)/|src/styles/(ferie|strandparken)\.css$|src/lib/forslag/|public/(ferie|strandparken)/|tests/|docs/|README\.md$)'
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          outside=$(grep -vE "$allowed" <<< "$files" || true)
+          [ -n "$files" ] || reasons+=("- The list of changed files could not be read.")
+          [ -z "$outside" ] || reasons+=("- It changes files that are not merged automatically: $(paste -sd ' ' <<< "$outside" | sed 's/ /, /g').")
+
+          if [ "$(jq -r '.approve // false' <<< "${VERDICT:-null}")" != true ]; then
+            findings=$(jq -r '.findings[]? | "- Review: " + .' <<< "${VERDICT:-null}")
+            reasons+=("${findings:-- The review did not finish.}")
+          fi
+
+          # The same check the ruleset on main requires. It runs from pages.yml on the pull request.
+          build=""
+          for _ in $(seq 60); do
+            build=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?check_name=Build%20site" \
+              --jq '.check_runs[0] | select(.status == "completed") | .conclusion' || true)
+            [ -z "$build" ] || break
+            sleep 20
+          done
+          [ "$build" = success ] || reasons+=("- The \"Build site\" check did not pass (${build:-no result after 20 minutes}).")
+
+          if [ ${#reasons[@]} -eq 0 ]; then
+            title=$(gh pr view "$PR" --json title --jq .title)
+            # --match-head-commit: merge exactly the commit that was reviewed and tested.
+            if ! gh pr merge "$PR" --squash --match-head-commit "$SHA" \
+              --subject "$title (#$PR)" --body "Closes #$NUMBER"; then
+              reasons+=("- GitHub refused the merge, for example because of a conflict with main.")
+            fi
+          fi
+
+          if [ ${#reasons[@]} -gt 0 ]; then
+            why=$(printf '%s\n' "${reasons[@]}")
+            gh pr comment "$PR" --body "Not merged automatically:"$'\n\n'"$why"
+            say "Built in #$PR but not merged. ${MESSAGE}"$'\n\n'"$why"
+            exit 0
+          fi
+
+          # A merge made with GITHUB_TOKEN does not trigger the push workflow, so start the deploy here.
+          merged=$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)
+          gh workflow run pages.yml --ref main
+          run=""
+          for _ in $(seq 12); do
+            sleep 5
+            run=$(gh run list --workflow pages.yml --event workflow_dispatch --commit "$merged" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -z "$run" ] || break
+          done
+          result=""
+          if [ -n "$run" ]; then
+            gh run watch "$run" --interval 15 > /dev/null || true
+            result=$(gh run view "$run" --json conclusion --jq .conclusion)
+          fi
+          case "$result" in
+            success) say "Built, merged in #$PR and live. ${MESSAGE}" ;;
+            # Cancelled or not found: a newer push to main took over and deploys this commit too.
+            cancelled | "") say "Built and merged in #$PR. A newer deploy of main took over; check that it went through. ${MESSAGE}" ;;
+            *)
+              say "Built and merged in #$PR, but the deploy failed, so the site still shows the previous version."
+              exit 1
+              ;;
+          esac

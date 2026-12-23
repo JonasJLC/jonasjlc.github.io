@@ -14,8 +14,9 @@ jobs:
   claude-review:
     # claude-code-action refuses bot-initiated runs ("non-human actor"), so this
     # job always failed on Dependabot PRs. Version bumps are covered by the
-    # build and security checks instead.
-    if: github.actor != 'dependabot[bot]'
+    # build and security checks instead. Pull requests from claude[bot] come from
+    # forslag.yml, which runs its own review.
+    if: github.actor != 'dependabot[bot]' && github.actor != 'claude[bot]'
 
     # Optional: Filter by PR author
     # if: |

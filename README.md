@@ -170,11 +170,30 @@ Do not use `supabase db push` yet: production received the Strandparken migratio
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `pages.yml` | Push to `main`, pull requests | Installs with the frozen lockfile, runs the Node tests and the Deno edge function tests, builds, and checks that `dist/gave/`, `dist/ferie/` and `dist/strandparken/` each have a non-empty `index.html`. On `main` it then deploys `dist/` to GitHub Pages. |
+| `pages.yml` | Push to `main`, pull requests, started by `forslag.yml` after a merge | Installs with the frozen lockfile, runs the Node tests and the Deno edge function tests, builds, and checks that `dist/gave/`, `dist/ferie/` and `dist/strandparken/` each have a non-empty `index.html`. On `main` it then deploys `dist/` to GitHub Pages. |
 | `security.yml` | Push to `main`, pull requests, Mondays 06:00 UTC, manual | Runs `pnpm audit` against the lockfile. |
 | `dependabot-automerge.yml` | Dependabot pull requests | Turns on auto-merge for patch and minor updates once checks pass. Major updates need a manual merge. |
-| `claude-code-review.yml` | Pull requests not opened by Dependabot | Claude reviews the pull request. |
+| `forslag.yml` | New `forslag` issues, manual with an issue number | Claude builds the wish and opens a pull request, a second Claude run reviews it, and it is merged and deployed if everything passes (see below). |
+| `claude-code-review.yml` | Pull requests not opened by Dependabot or `forslag.yml` | Claude reviews the pull request. |
 | `claude.yml` | Owner comments containing `@claude` | Runs Claude Code on the issue or pull request. |
+
+### Forslag builds
+
+`forslag.yml` starts when `create-issue` posts a new issue. Only open issues written by the repository owner and labelled `forslag` are built, because the repo is public and anyone can open an issue. Comments from other people are ignored. Forslag are built one at a time, each from the latest `main`.
+
+A pull request is merged without a person looking only if all of these hold:
+
+- The `Build site` check passes on the exact commit that was reviewed.
+- The review run approves it.
+- It changes only app code for `/ferie/` or `/strandparken/`, `src/lib/forslag/`, `tests/`, `docs/` or `README.md`. Changes to `supabase/`, workflows, dependencies or anything else wait for a person.
+
+Otherwise the pull request stays open, and a comment on the issue says why. To continue, comment on the pull request with `@claude` and what to change, or merge it by hand. If Claude stopped without a pull request, answer in a comment on the issue and start it again:
+
+```bash
+gh workflow run forslag.yml -f issue=<number>
+```
+
+To turn the automation off, run `gh workflow disable forslag.yml`.
 
 Edge functions and database migrations are not deployed by CI; apply them with the Supabase CLI as described above.
 
