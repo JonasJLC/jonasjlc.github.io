@@ -284,6 +284,13 @@ export type Database = {
         Update: { created_at?: string; created_by?: string | null; household_id?: string; id?: string; ingredient_key?: string; unit?: string; updated_at?: string };
         Relationships: Rel[];
       };
+      // key_hash is write-only: the browser may insert it but has no grant to read it.
+      sp_widget_keys: {
+        Row: { created_at: string; household_id: string; id: string; label: string; last_used_at: string | null; user_id: string };
+        Insert: { household_id: string; key_hash: string; label: string };
+        Update: { [_ in never]: never };
+        Relationships: Rel[];
+      };
     };
     Views: { [_ in never]: never };
     // Only the functions the browser calls. Return columns are nullable here although the generator says otherwise.

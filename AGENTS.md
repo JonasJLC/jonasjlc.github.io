@@ -12,6 +12,8 @@ The Ferieplan app lives at `/ferie/`: page in `src/pages/ferie/index.astro`, Rea
 
 The Strandparken household app lives at `/strandparken/`: page in `src/pages/strandparken/index.astro`, React code in `src/components/strandparken/`, styles and design tokens in `src/styles/strandparken.css` (the only place raw colours, radii, shadows and fonts may appear). It is unlisted (noindex) and must not be linked from the homepage unless asked. Design source of truth: `docs/superpowers/specs/2026-11-12-strandparken-ui-design.md`.
 
+The iPhone widget for `/strandparken/` is `scriptable/strandparken-today.js`, a script for the Scriptable app that Indstillinger › Widget copies. It cannot read the CSS tokens, so it holds its own copy of the palette; its data comes from `supabase/functions/widget-today/`. Never add health data to it.
+
 `public/jeopardy/` contains generated output from the sibling Jeopardy project. Do not edit it directly. Optional gift images belong in `public/gave/assets/` and must be locally hosted and optimized.
 
 ## Rules

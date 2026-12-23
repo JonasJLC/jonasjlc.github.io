@@ -7,6 +7,7 @@ import { ForslagView } from '../forslag/ForslagView';
 import { CalendarSheet } from '../settings/CalendarSettings';
 import { ConnectSheet } from '../settings/ConnectSheet';
 import { ProfileSection } from '../settings/ProfileSection';
+import { WidgetSheet } from '../settings/WidgetSettings';
 import { connectResult, errorText, sourceNames } from '../lib/health/model';
 import { syncHealth } from '../lib/health/repo';
 import { useHealthSyncOnOpen } from '../lib/health/use-health';
@@ -75,6 +76,7 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
   useConnectResult();
   const now = new Date();
   const [calendarsOpen, setCalendarsOpen] = useState(false);
+  const [widgetOpen, setWidgetOpen] = useState(false);
   return (
     <div className="flex flex-col gap-sp-gap-home">
       <header className="flex items-center justify-between gap-3">
@@ -109,6 +111,18 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
                     </Card>
                   </button>
                 </section>
+                <section aria-labelledby="widget-title" className="flex flex-col gap-2">
+                  <h3 id="widget-title" className="sp-title-group">Widget</h3>
+                  <button type="button" onClick={() => setWidgetOpen(true)} className="block text-left">
+                    <Card className="flex min-h-sp-row items-center justify-between gap-3 active:bg-sp-track">
+                      <span className="flex min-w-0 flex-col">
+                        <span className="sp-body-strong">Widget til iPhone</span>
+                        <span className="sp-small text-sp-muted">Se dagen på hjemmeskærmen</span>
+                      </span>
+                      <Icon icon={ChevronRight} className="shrink-0 text-sp-muted" />
+                    </Card>
+                  </button>
+                </section>
                 <section aria-labelledby="forslag-title" className="flex flex-col gap-2">
                   <h3 id="forslag-title" className="sp-title-group">Forslag</h3>
                   <SheetClose asChild>
@@ -129,6 +143,7 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
         </div>
       </header>
       <CalendarSheet open={calendarsOpen} onOpenChange={setCalendarsOpen} householdId={householdId} person={person} />
+      <WidgetSheet open={widgetOpen} onOpenChange={setWidgetOpen} householdId={householdId} />
       <Tonight householdId={householdId} />
       <CalendarCard householdId={householdId} onAdd={() => setCalendarsOpen(true)} />
       <JeresDag householdId={householdId} person={person} />

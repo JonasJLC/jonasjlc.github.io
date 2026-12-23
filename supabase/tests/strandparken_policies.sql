@@ -201,6 +201,38 @@ reset role;
 insert into r select 'calendar: deleting a calendar deletes its feed', '1', count(*)::text
   from private.sp_calendar_feeds f join public.sp_calendar_sources s on s.id = f.source_id where s.household_id = '00000000-0000-0000-0000-0000000000a1';
 
+-- Widget keys: U1 makes one; only the service role can use it, and only U1 can see or revoke it.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('widget: a member adds a key', 'ok',
+  $$insert into public.sp_widget_keys (household_id, label, key_hash) values ('00000000-0000-0000-0000-0000000000a1', 'iPhone', repeat('a', 64))$$);
+select pg_temp.try('widget: cannot add a key to another household', '42501',
+  $$insert into public.sp_widget_keys (household_id, label, key_hash) values ('00000000-0000-0000-0000-0000000000a2', 'Snyd', repeat('b', 64))$$);
+select pg_temp.try('widget: cannot add a key for another person', '42501',
+  $$insert into public.sp_widget_keys (household_id, label, key_hash, user_id) values ('00000000-0000-0000-0000-0000000000a1', 'Snyd', repeat('c', 64), '00000000-0000-0000-0000-0000000000b4')$$);
+select pg_temp.try('widget: only a hash is accepted', '23514',
+  $$insert into public.sp_widget_keys (household_id, label, key_hash) values ('00000000-0000-0000-0000-0000000000a1', 'X', 'spw_plain')$$);
+insert into r select 'widget: owner sees the key', '1', count(id)::text from public.sp_widget_keys;
+select pg_temp.try('widget: the hash cannot be read', '42501', $$select key_hash from public.sp_widget_keys$$);
+select pg_temp.try('widget: a key cannot be changed', '42501', $$update public.sp_widget_keys set label = 'X'$$);
+select pg_temp.try('widget: authenticated cannot look a key up', '42501', $$select * from public.sp_widget_key_use(repeat('a', 64))$$);
+reset role;
+insert into r select 'widget: the lookup gives the member', '00000000-0000-0000-0000-0000000000a1 b', (select household_id::text || ' ' || person from public.sp_widget_key_use(repeat('a', 64)));
+insert into r select 'widget: an unknown key gives nothing', '0', count(*)::text from public.sp_widget_key_use(repeat('f', 64));
+insert into r select 'widget: the use is noted', '1', count(*)::text from public.sp_widget_keys where last_used_at is not null;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'widget: the other person sees no key', '0', count(id)::text from public.sp_widget_keys;
+with d as (delete from public.sp_widget_keys returning id)
+  insert into r select 'widget: the other person cannot revoke it', '0', count(*)::text from d;
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+with d as (delete from public.sp_widget_keys returning id)
+  insert into r select 'widget: owner revokes the key', '1', count(*)::text from d;
+reset role;
+insert into r select 'widget: a revoked key gives nothing', '0', count(*)::text from public.sp_widget_key_use(repeat('a', 64));
+
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
 set local role authenticated;
@@ -512,6 +544,7 @@ select pg_temp.try('anon cannot read the to-dos', '42501', $$select * from publi
 select pg_temp.try('anon cannot read habits', '42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);
+select pg_temp.try('anon cannot read widget keys', '42501', $$select id from public.sp_widget_keys$$);
 select pg_temp.try('anon cannot read unit preferences', '42501', $$select * from public.sp_unit_preferences$$);
 select pg_temp.try('anon cannot call sp_health_for', '42501', $$select * from public.sp_health_for('a', current_date, current_date)$$);
 
