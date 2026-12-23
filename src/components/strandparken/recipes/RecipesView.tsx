@@ -138,7 +138,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
         {ready && ready.recipes.some((r) => !r.archived_at) && (
           <>
             <Field label="Søg i opskrifter" type="search" placeholder="Søg på navn, tag eller ingrediens" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <div className="-mx-sp-page-x flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Kategori">
+            <div className="-mx-sp-page-x sp-chip-scroll flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Kategori">
               <Chip selected={categoryId === null} onClick={() => setCategoryId(null)}>Alle</Chip>
               <Chip selected={onlyFavorites} onClick={() => setOnlyFavorites(!onlyFavorites)}>Favoritter</Chip>
               {ready.categories.map((c) => (
@@ -146,7 +146,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
               ))}
             </div>
             {tags.length > 0 && (
-              <div className="-mx-sp-page-x flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Tags">
+              <div className="-mx-sp-page-x sp-chip-scroll flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Tags">
                 {tags.map((t) => (
                   <Chip key={t} selected={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</Chip>
                 ))}

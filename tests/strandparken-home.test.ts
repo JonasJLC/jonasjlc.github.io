@@ -62,13 +62,13 @@ test("nothing planned tonight is the empty state, and only today's entry counts"
   assert.deepEqual(tonightCard([entry({ date: '2026-11-21', recipe_id: 'r1' })], [recipe], [], {}, today), empty);
 });
 
-test('the photo is the thumbnail, else the full photo, else none', () => {
+test('the photo is the full photo, else the thumbnail, else none', () => {
   const pick = (photos: Record<string, string>) => {
     const card = tonightCard([entry({ recipe_id: 'r1' })], [recipe], [], photos, today);
     return card.kind === 'planned' ? card.photo : 'not planned';
   };
-  assert.equal(pick({ 'r1.jpg': 'https://x/full', 'r1-thumb.jpg': 'https://x/thumb' }), 'https://x/thumb');
-  assert.equal(pick({ 'r1.jpg': 'https://x/full' }), 'https://x/full');
+  assert.equal(pick({ 'r1.jpg': 'https://x/full', 'r1-thumb.jpg': 'https://x/thumb' }), 'https://x/full');
+  assert.equal(pick({ 'r1-thumb.jpg': 'https://x/thumb' }), 'https://x/thumb');
   assert.equal(pick({}), undefined);
 });
 

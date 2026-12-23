@@ -1,14 +1,15 @@
 import { Activity, CalendarHeart, Footprints, Moon, type LucideIcon } from 'lucide-react';
 import type { Tile, TileKey } from '../lib/health/view';
+import { cn } from '../lib/utils';
 import { Card } from '../ui/card';
 import { Icon } from '../ui/icon';
 
 const icons: Record<TileKey, LucideIcon> = { sleep: Moon, activity: Activity, steps: Footprints, cycle: CalendarHeart };
 
-/** One number for today: icon, label, then the value, or a quiet "Ingen data i nat" when there is none. */
-export function MetricTile({ tile }: { tile: Tile }) {
+/** One number for today: icon, label, then the value, or a quiet "Ingen data i nat" when there is none. `wide` fills the row when the tile stands alone. */
+export function MetricTile({ tile, wide = false }: { tile: Tile; wide?: boolean }) {
   return (
-    <Card className="flex min-h-28 flex-col justify-between gap-3">
+    <Card className={cn('flex min-h-28 flex-col justify-between gap-3', wide && 'col-span-2')}>
       <span className="flex items-center gap-2 text-sp-muted">
         <Icon icon={icons[tile.key]} size={20} />
         <span className="sp-small">{tile.label}</span>

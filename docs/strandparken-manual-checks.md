@@ -8,6 +8,17 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Hjem with dinner first (23 Dec 2026)
+
+This replaces the layout and wording checks for the header, I aften, Kalender and Mangler at handle in plans 6, 7 and 8. Their checks of links, live updates and offline still apply. Checked with sample data in a desktop browser only.
+
+- [ ] On both phones, with your own recipes: the dish photo is sharp and well cropped, and a dish without a photo shows the small tile beside its name.
+- [ ] "Godmorgen, Camilla" stays on one line.
+- [ ] Tapping the photo or name opens the recipe. Tapping "N varer mangler" opens Indkøb filtered to tonight and tomorrow.
+- [ ] Ticking an item on the other phone changes the count, and the last one changes it to "Alt er købt til i aften".
+- [ ] The calendar strip shows today's next event and tomorrow's first, with "+ N mere" when there are more.
+- [ ] At 130 % text size nothing scrolls sideways and the chevrons stay visible.
+
 ## Plan 4: Lister tab (commit b983f57)
 
 - [ ] Run the Deno tests: `npx -y deno test --node-modules-dir=none --no-lock --allow-env supabase/functions/create-issue supabase/functions/feature-chat` (both suites pass).

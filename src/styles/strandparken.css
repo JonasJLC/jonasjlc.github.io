@@ -20,6 +20,7 @@
   --sp-primary: #1F4D3A;
   --sp-on-primary: #FFFFFF;
   --sp-primary-tint: #E8EFE6;
+  --sp-primary-soft: #759581; /* earlier days in the trend bars: quieter than today, 3:1 on the card */
   --sp-track: #E9E3D4;
   --sp-line: #E6E0D2;
   --sp-line-soft: #EFEADD;
@@ -163,6 +164,7 @@
   --color-sp-primary: var(--sp-primary);
   --color-sp-on-primary: var(--sp-on-primary);
   --color-sp-primary-tint: var(--sp-primary-tint);
+  --color-sp-primary-soft: var(--sp-primary-soft);
   --color-sp-track: var(--sp-track);
   --color-sp-line: var(--sp-line);
   --color-sp-line-soft: var(--sp-line-soft);
@@ -374,7 +376,18 @@ html[data-sp-action] { --sp-toast-offset: calc(var(--sp-bar-h) + var(--sp-action
 
 /* Recipe views (UI spec §5.10, §5.11): photo heights and the sheet overlap are design values, so they live here. */
 @utility sp-photo-card { height: 132px; }
+@utility sp-photo-tonight { height: 168px; }
 @utility sp-photo-hero { height: 330px; }
+
+/* Chip rows that scroll sideways: no scrollbar on touch, a thin one in the track colour where a mouse needs it. */
+@utility sp-chip-scroll {
+  scrollbar-width: none;
+  @media (pointer: fine) {
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sp-track) transparent;
+  }
+}
 @utility sp-sheet-overlap { margin-top: -34px; }
 @utility sp-col-amount { width: 84px; }
 @utility sp-bleed-top { margin-top: calc(-1 * (var(--sp-page-top) + env(safe-area-inset-top, 0px))); }

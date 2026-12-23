@@ -2,7 +2,7 @@
 import type { Idea } from '../ideas/model.ts';
 import { weekdayLong, type IsoDate } from '../madplan/dates.ts';
 import { defaultServings, dishOf, entryOn, type PlanEntry } from '../madplan/model.ts';
-import { smallPhotoUrl, type Recipe } from '../recipes/model.ts';
+import type { Recipe } from '../recipes/model.ts';
 import type { Placeholder } from '../recipes/placeholder.ts';
 import { madplanDayHref } from '../routes.ts';
 import { personsLabel } from '../stepper.ts';
@@ -17,6 +17,7 @@ export type TonightCard =
       label: string;
       /** A recipe opens the recipe; an idea or free text has none, so it opens today's Madplan sheet. */
       href: string;
+      /** The full photo, not the thumbnail: it runs the width of the card. */
       photo?: string;
       /** The category- or tag-coloured tile shown without a photo (Idé 2). */
       placeholder: Placeholder;
@@ -44,7 +45,7 @@ export function tonightCard(
     meta: [minutes, `${servings} pers.`].filter(Boolean).join(' · '),
     label: `I aften: ${[dish.title, minutes, personsLabel(servings)].filter(Boolean).join(', ')}`,
     href: dish.recipe ? `#opskrifter/${dish.recipe.id}` : dayHref,
-    photo: smallPhotoUrl(photos, dish.thumbPath, dish.imagePath),
+    photo: (dish.imagePath ? photos[dish.imagePath] : undefined) ?? (dish.thumbPath ? photos[dish.thumbPath] : undefined),
     placeholder: dish.placeholder,
   };
 }

@@ -98,7 +98,7 @@ function Fill({ householdId, date, entries, recipes, ideas, dislikes, profiles, 
                 >
                   <DishImage shape="round" size={52} src={smallPhotoUrl(photos, r.thumb_path, r.image_path)} name={r.title} placeholder={placeholderFor({ title: r.title, category: categoryName(categories, r.category_id), tags: r.tags })} />
                   <span className="min-w-0 flex-1">
-                    <span className="sp-body-strong line-clamp-2 block">{r.title}</span>
+                    <span className="sp-body-strong line-clamp-2">{r.title}</span>
                     {(() => {
                       const hits = dislikeHits(r, dislikes);
                       return hits.length > 0 && <span className="sp-caption block text-sp-danger">Indeholder {hits.join(', ')} ({whoLabel([...new Set(dislikes.filter((d) => hits.includes(d.word)).flatMap((d) => d.people))])} kan ikke lide)</span>;
@@ -126,7 +126,7 @@ function Fill({ householdId, date, entries, recipes, ideas, dislikes, profiles, 
                   >
                     <DishImage shape="round" size={52} src={i.image_path ? photos[i.image_path] : undefined} name={i.title} placeholder={placeholderFor({ title: i.title, tags: i.tags })} />
                     <span className="min-w-0 flex-1">
-                      <span className="sp-body-strong line-clamp-2 block">{i.title}</span>
+                      <span className="sp-body-strong line-clamp-2">{i.title}</span>
                       <span className="sp-caption block text-sp-muted">Idé – tjek ingredienser</span>
                       {ideaDislikeHits(i, dislikes).length > 0 && <span className="sp-caption block text-sp-danger">Nævner {ideaDislikeHits(i, dislikes).join(', ')}</span>}
                     </span>

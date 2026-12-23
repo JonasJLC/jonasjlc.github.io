@@ -37,7 +37,7 @@ export function ListerView(props: Props) {
   return (
     <div className="flex flex-col gap-sp-gap">
       <div className="flex items-baseline justify-between gap-3">
-        <h1 id="view-title" tabIndex={-1} className="sp-title-card">
+        <h1 id="view-title" tabIndex={-1} className="sp-title-page">
           Lister
         </h1>
         {segment === 'indkob' && (

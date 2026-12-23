@@ -65,7 +65,7 @@ export function FindRecipes({ categories }: { categories: CategoryRow[] }) {
       <p className="sp-body text-sp-muted">Vælg eller skriv ingredienser, så finder jeg opskrifter fra Valdemarsro, der bruger dem.</p>
       <form className="flex flex-col gap-sp-gap" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <Field label="Ingrediens" type="text" placeholder="Fx oksekød" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
-        <div className="-mx-sp-page-x flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Ingredienser">
+        <div className="-mx-sp-page-x sp-chip-scroll flex gap-2 overflow-x-auto px-sp-page-x" role="group" aria-label="Ingredienser">
           {[...chosen, ...COMMON_INGREDIENTS.filter((c) => !chosen.includes(c))].map((name) => (
             <Chip key={name} selected={chosen.includes(name)} onClick={() => toggle(name)}>{name}</Chip>
           ))}

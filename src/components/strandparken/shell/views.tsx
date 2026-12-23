@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { dateLine, greetingFor } from '../lib/greeting';
 import { people, type Person } from '../lib/people';
 import type { View } from '../lib/routes';
@@ -12,7 +12,6 @@ import { syncHealth } from '../lib/health/repo';
 import { useHealthSyncOnOpen } from '../lib/health/use-health';
 import { notify } from '../ui/toast';
 import { CalendarCard } from '../home/CalendarCard';
-import { MissingCard } from '../home/MissingCard';
 import { JeresDag } from '../home/JeresDag';
 import { Tonight } from '../home/Tonight';
 import { ListerView } from '../lister/ListerView';
@@ -23,15 +22,6 @@ import { Avatar, AvatarButton } from '../ui/avatar';
 import { Card } from '../ui/card';
 import { Icon } from '../ui/icon';
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTrigger } from '../ui/sheet';
-
-/** Every view's heading. Focus moves here when the view changes, so keyboard and screen reader users land on the new screen. */
-function Title({ children }: { children: ReactNode }) {
-  return (
-    <h1 id="view-title" tabIndex={-1} className="sp-title-page">
-      {children}
-    </h1>
-  );
-}
 
 const otherPerson = (person: Person): Person => (person === 'jonas' ? 'camilla' : 'jonas');
 
@@ -77,8 +67,8 @@ function HealthRow({ person, householdId }: { person: Person; householdId: strin
 }
 
 /**
- * Hjem is the household dashboard (roadmap Q7): header, Kalender, I aften, Jeres dag, Mangler at handle, about one phone
- * screen tall. Each later idea drops its section into the slot marked for it.
+ * Hjem is the household dashboard (roadmap Q7): header, I aften with what is still to buy, Kalender and Jeres dag,
+ * about one phone screen tall. Dinner comes first and is the only elevated card.
  */
 function HomeView({ person, householdId }: { person: Person; householdId: string | null }) {
   useConnectResult();
@@ -86,12 +76,13 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   return (
     <div className="flex flex-col gap-sp-gap">
-      <header className="flex items-start justify-between gap-3">
+      <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="sp-small text-sp-muted">{dateLine(now)}</p>
-          <Title>
+          {/* Focus lands here when the view changes. Smaller than a tab title: the greeting stays on one line and leaves the weight to tonight's dinner. */}
+          <h1 id="view-title" tabIndex={-1} className="sp-title-card">
             {greetingFor(now)}, {people[person].name}
-          </Title>
+          </h1>
         </div>
         {/* Both members, overlapping by a third. The other person's avatar is decorative; the signed-in person's is the settings button in front. */}
         <div className="flex shrink-0 items-center">
@@ -136,11 +127,10 @@ function HomeView({ person, householdId }: { person: Person; householdId: string
           </Sheet>
         </div>
       </header>
-      <CalendarCard householdId={householdId} onAdd={() => setCalendarsOpen(true)} />
       <CalendarSheet open={calendarsOpen} onOpenChange={setCalendarsOpen} householdId={householdId} person={person} />
       <Tonight householdId={householdId} />
+      <CalendarCard householdId={householdId} onAdd={() => setCalendarsOpen(true)} />
       <JeresDag householdId={householdId} person={person} />
-      <MissingCard householdId={householdId} />
     </div>
   );
 }

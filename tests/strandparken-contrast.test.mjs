@@ -38,6 +38,12 @@ for (const bg of ['surface', 'bg'])
     assert.ok(r >= 3, `${r.toFixed(2)}:1`);
   });
 
+// The trend chart's earlier days are graphical objects too (WCAG 1.4.11), on a white card.
+test('--sp-primary-soft on surface is at least 3:1 (trend bars)', () => {
+  const r = ratio(c('primary-soft'), c('surface'));
+  assert.ok(r >= 3, `${r.toFixed(2)}:1`);
+});
+
 // Idé 2 tone pairs (also reused by ideas 14 and 15): the icon is a graphical object (WCAG 1.4.11, 3:1),
 // and the tile stays soft, so it never reads louder than a photo.
 const tones = ['clay', 'sage', 'honey', 'rose', 'mint', 'plum', 'sky', 'oat'];

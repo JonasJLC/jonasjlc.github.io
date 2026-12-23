@@ -73,7 +73,7 @@ export function DataPanel({ householdId, person, me }: Props) {
     body = (
       <>
         <div className="grid grid-cols-2 gap-sp-gap">
-          {model.tiles.map((t) => <MetricTile key={t.key} tile={t} />)}
+          {model.tiles.map((t, i) => <MetricTile key={t.key} tile={t} wide={i === model.tiles.length - 1 && i % 2 === 0} />)}
         </div>
         {model.sleep && <TrendBars title="Søvn, 7 dage" trend={model.sleep} />}
         {model.activity && <TrendBars title="Aktivitet, 7 dage" trend={model.activity} suffix="%" />}

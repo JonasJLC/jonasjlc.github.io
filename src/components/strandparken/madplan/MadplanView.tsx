@@ -359,7 +359,7 @@ function RowFace({ entry, dish, photos, className = '' }: { entry: PlanEntry; di
     <div className={'flex min-h-sp-row min-w-0 flex-1 items-center gap-3 rounded-sp-row px-3 py-2 text-left ' + className}>
       <DishImage shape="round" size={52} src={smallPhotoUrl(photos, dish.thumbPath, dish.imagePath)} name={dish.title} placeholder={dish.placeholder} />
       <span className="min-w-0 flex-1">
-        <span className="sp-body-strong line-clamp-2 block">{dish.title}</span>
+        <span className="sp-body-strong line-clamp-2">{dish.title}</span>
         <span className="sp-caption block text-sp-muted">{personsLabel(entry.servings ?? 2)}</span>
       </span>
     </div>
@@ -417,7 +417,7 @@ function DayRow({ date, isToday, entry, loading, leftover, recipes, ideas, categ
           <>
             <DishImage shape="round" size={52} src={photo} name={dish.title} placeholder={dish.placeholder} />
             <span className="min-w-0 flex-1">
-              <span className="sp-body-strong line-clamp-2 block">{dish.title}</span>
+              <span className="sp-body-strong line-clamp-2">{dish.title}</span>
               <span className="sp-caption block text-sp-muted">{personsLabel(entry.servings ?? 2)}</span>
             </span>
           </>

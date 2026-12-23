@@ -20,7 +20,7 @@ export function TrendBars({ title, trend, suffix = '' }: { title: string; trend:
                 <span className="h-2 w-full max-w-6 rounded-sp-pill border border-dashed border-sp-dash" />
               ) : (
                 <span
-                  className={'w-full max-w-6 rounded-sp-pill ' + (e.isToday ? 'bg-sp-primary' : 'bg-sp-primary-tint')}
+                  className={'w-full max-w-6 rounded-sp-pill ' + (e.isToday ? 'bg-sp-primary' : 'bg-sp-primary-soft')}
                   style={{ height: `${Math.max(barHeight(e.value), 6)}%` }}
                 />
               )}
