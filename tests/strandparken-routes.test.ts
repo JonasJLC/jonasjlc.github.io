@@ -81,7 +81,7 @@ test('the Lister segment comes from the sub-path, and anything else is Indkøb',
 test('a Lister segment round-trips through its href', () => {
   assert.equal(listerHref('todo'), '#lister/todo');
   assert.equal(listerHref('indkob'), '#lister/indkob');
-  for (const s of ['indkob', 'todo'] as const) {
+  for (const s of ['indkob', 'todo', 'faste'] as const) {
     assert.equal(parseHash(listerHref(s)), 'lister');
     assert.equal(listerSegment(subPath(listerHref(s))), s);
   }
