@@ -103,3 +103,8 @@ verify_jwt = false
 #   supabase secrets set SP_FEED_KEY=$(openssl rand -base64 32)
 [functions.calendar]
 verify_jwt = false
+
+# Today's summary for the iPhone widget (Scriptable). No JWT: each phone sends its own read-only key, made and revoked in
+# Indstillinger › Widget and stored only as a hash. Uses SP_FEED_KEY for the calendar; without it the events are left out.
+[functions.widget-today]
+verify_jwt = false

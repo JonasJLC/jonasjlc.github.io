@@ -86,6 +86,8 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 | Styles and all design tokens | `src/styles/strandparken.css` |
 | Icons and web manifest | `public/strandparken/` |
 
+**iPhone widget.** `scriptable/strandparken-today.js` is a home screen and lock screen widget for the free [Scriptable](https://scriptable.app) app. Indstillinger › Widget has the setup steps, copies the script and makes a read-only key per phone. The key is stored as a hash in `sp_widget_keys`; removing it there revokes the phone. Phones do not update the script themselves: after a change, paste it again.
+
 **Design tokens.** Colours, radii, shadows, spacing, type roles and motion are defined only in `strandparken.css`. Components use token classes. `tests/strandparken-token-guard.test.mjs` fails if a component contains a raw colour, radius, shadow or font value, and `tests/strandparken-contrast.test.mjs` checks colour contrast.
 
 **UI gallery.** With `pnpm dev` running, open `/strandparken/galleri`. The route is added only for `astro dev` (`src/dev/strandparken/`), so it never reaches `dist/`.
@@ -111,13 +113,14 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 | `create-issue` | Ferieplan, Strandparken | Posts a saved request to a GitHub issue, labelled `forslag` (and `strandparken` for Strandparken requests). Only the structured request is published, never the chat, emails or surnames. |
 | `voice-transcribe` | Strandparken | Turns a recording from the Forslag chat into text with Google Gemini (`gemini-transcribe-1`). Stores nothing, and asks Google not to store the recording. |
 | `destination-tips` | Ferieplan | Reads the Danish foreign ministry's travel advice (um.dk) for a destination and summarises entry, health and local rules. Saves nothing. |
+| `widget-today` | iPhone widget | Returns today's dinner, due to-dos, remaining calendar events and shopping count for a widget key. Read only, no model call, no health data. |
 | `sp-status` | Strandparken | Returns who the caller is and how much of the AI budget is left. Makes no model call; used as the deploy smoke test. |
 | `recipe-import` | Strandparken | Turns pasted text, a screenshot or a link into a recipe. For links it reads schema.org recipe data first and falls back to the page text. |
 | `recipe-image` | Strandparken | Fetches a recipe photo for the browser to resize and upload (no model call). |
 | `meal-suggest` | Strandparken | Picks a dinner for an empty day from candidate recipes sent by the app. |
 | `meal-plan-macros` | Strandparken | Writes a week of dinners with kcal and macros (or adjusts the planned ones) from Sundhed's Mål tab. |
 
-Every function has `verify_jwt = false` because it checks the caller's token and household membership itself. The Strandparken functions do this in `_shared/guard.ts` and call the model only through `_shared/anthropic.ts`, which enforces the limits below (ADR-07). `voice-transcribe` calls Gemini itself, under the same limits:
+Every function has `verify_jwt = false` because it checks the caller's token and household membership itself. `widget-today` checks a widget key instead of a token. The Strandparken functions do this in `_shared/guard.ts` and call the model only through `_shared/anthropic.ts`, which enforces the limits below (ADR-07). `voice-transcribe` calls Gemini itself, under the same limits:
 
 - 60 AI calls per person per day, then `429 rate_limited`.
 - 50 kr. per household per month, then `402 budget_exceeded`.
