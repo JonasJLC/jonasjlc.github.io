@@ -8,11 +8,10 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { DishImage } from '../ui/dish-image';
 import { Icon } from '../ui/icon';
-import { hasMissingLines, MissingLink, useMissing } from './MissingLink';
 
 /**
- * Hjem's hero: today's dinner, led by its photo, with what is still to buy at the foot (ideas 6 and 8). Two links: the dish
- * (a recipe opens the recipe, an idea or free text opens today's Madplan sheet) and the shopping status. A dish without a
+ * Hjem's hero: today's dinner, led by its photo (idea 6). One link: the dish
+ * (a recipe opens the recipe, an idea or free text opens today's Madplan sheet). A dish without a
  * photo gets a small tile beside the name instead of a large empty one. Nothing planned shows a dashed card that leads to planning it.
  */
 export function Tonight({ householdId }: { householdId: string | null }) {
@@ -21,8 +20,6 @@ export function Tonight({ householdId }: { householdId: string | null }) {
   const recipesState = useRecipes();
   const { ideas, photos: ideaPhotos } = useIdeas();
   const r = recipesState.state.status === 'ready' ? recipesState.state : null;
-  const entries = state.status === 'ready' ? state.entries : null;
-  const missing = useMissing(householdId, entries, r?.recipes ?? null, today);
 
   if (!householdId) return <p className="sp-body text-sp-muted">Aftensmaden kræver, at appen er koblet til databasen.</p>;
   if (state.status === 'error') {
@@ -46,7 +43,6 @@ export function Tonight({ householdId }: { householdId: string | null }) {
   const categories = r?.categories ?? [];
   const photos = { ...r?.photos, ...ideaPhotos };
   const card = tonightCard(state.entries, recipes, ideas, photos, today, categories);
-  const showMissing = hasMissingLines(state.entries, today) && recipesState.state.status !== 'error';
 
   if (card.kind === 'empty') {
     return (
@@ -60,7 +56,6 @@ export function Tonight({ householdId }: { householdId: string | null }) {
             <Button asChild variant="quiet"><a href="#opskrifter">Vælg fra opskrifter</a></Button>
           </div>
         </section>
-        {showMissing && <MissingLink state={missing} className="rounded-sp-card" />}
       </>
     );
   }
@@ -86,7 +81,6 @@ export function Tonight({ householdId }: { householdId: string | null }) {
           <Icon icon={ChevronRight} className="shrink-0 text-sp-muted" />
         </span>
       </a>
-      {showMissing && <MissingLink state={missing} className="rounded-b-sp-card border-t border-sp-line-soft" />}
     </section>
   );
 }
