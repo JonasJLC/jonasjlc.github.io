@@ -74,7 +74,7 @@ The app asks for Google sign-in and shows content only to invited accounts. The 
 
 ## Strandparken (`/strandparken/`)
 
-A household app with five views, kept in the URL hash so a refresh or shared link opens the same screen: `#hjem`, `#madplan` (meal plan), `#indkob` (shopping list), `#sundhed` (not built yet) and `#opskrifter` (recipes). Recipes can be imported from pasted text, a screenshot or a link, and the meal plan can ask for an AI dinner suggestion. Forslag (wishes for the app, sent to GitHub as issues) opens from the Indstillinger sheet at `#hjem/forslag`.
+A household app with five views, kept in the URL hash so a refresh or shared link opens the same screen: `#hjem`, `#madplan` (meal plan), `#indkob` (shopping list), `#sundhed` (not built yet) and `#opskrifter` (recipes). Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Recipes can be imported from pasted text, a screenshot or a link, and the meal plan can ask for an AI dinner suggestion. Forslag (wishes for the app, sent to GitHub as issues) opens from the Indstillinger sheet at `#hjem/forslag`.
 
 | What | Where |
 |---|---|
