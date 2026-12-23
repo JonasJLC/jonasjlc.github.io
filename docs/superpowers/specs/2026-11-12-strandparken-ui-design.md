@@ -153,7 +153,7 @@ One component for every dish picture. Props: source, shape (`round` or `cover`),
 The hero of Hjem (23 Dec 2026, replaces idea 6's compact card): white, `--sp-r-card`, `--sp-shadow-hero`, clipped. Two links, one above the other, each with an inset focus ring that follows the card radius:
 
 - **The dish:** the full photo (`cover`, 168 px tall, `sp-photo-tonight`), then the line "I aften · 25 min · 2 pers." (`small` muted, the time only for a recipe that has one), the name (`title-card`, at most three lines) and a decorative chevron. Without a photo there is no large empty tile: a 64 px `--sp-r-inset` placeholder sits to the left of the text. Its accessible name is "I aften: <name>, 25 min, 2 personer". A recipe opens the recipe; an idea or free text opens today's Madplan sheet.
-- **What is still to buy** (idea 8, `MissingLink`), under a 1 px `--sp-line-soft` rule: "4 varer mangler" in `small` semibold `--sp-warn` with up to three names below in `small` muted ("Lime, Avocado + 1 mere"); all bought: a check and "Alt er købt til i aften" in `--sp-primary`; not on the list: "Ikke på indkøbslisten endnu" in muted. Then one `small` muted line for tomorrow, "I morgen: Carbonara · 3 varer mangler", where the title truncates first. It opens Indkøb filtered to those meals. Left out when neither day has a recipe, and when the list cannot be read. A skeleton line while it loads.
+- **What is still to buy**: removed from Hjem at Camilla's wish (Forslag #99). The `missing.ts` helpers stay because Indkøb uses them for day tags and the filtered view.
 
 Loading (plan or recipes): a card of the photo's height with "Henter aftensmad …" (polite live region). Error: the text and an outline `Prøv igen`.
 
