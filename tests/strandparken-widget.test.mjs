@@ -31,9 +31,9 @@ const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const summary = (over = {}) => ({
   today: localDate(new Date()),
   updatedAt: new Date().toISOString(),
-  dinner: { title: 'Quesadillas', minutes: 25, servings: 2 },
-  tomorrow: { title: 'And', minutes: null, servings: 4 },
-  todos: { items: [{ title: 'Ring til banken', overdue: true }, { title: 'Køb gave', overdue: false }, { title: 'Vask', overdue: false }], due: 3, open: 5 },
+  dinner: { title: 'Quesadillas', minutes: 25, servings: 2, emoji: '🌮', image: { id: 'abc123', url: 'https://signed.test/q.jpg' } },
+  tomorrow: { title: 'And', minutes: null, servings: 4, emoji: '🍗', image: null },
+  todos: { items: [{ title: 'Ring til banken', overdue: true }, { title: 'Køb gave', overdue: false }, { title: 'Vask', overdue: false }], next: [{ title: 'Airbnb' }], due: 3, open: 5 },
   events: [
     { title: 'Ferie', start: '2026-01-01', end: '2099-01-01', allDay: true },
     { title: 'Bio', start: new Date(Date.now() + 1000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString(), allDay: false },
@@ -43,12 +43,15 @@ const summary = (over = {}) => ({
 });
 
 /** Runs the script and returns every line of text the widget holds. */
-async function run({ family = 'medium', status = 200, body = summary(), stored = key, cache = null, hour = 17, offline = false } = {}) {
+async function run({ family = 'medium', status = 200, body = summary(), stored = key, cache = null, hour = 17, offline = false, photo = true, screen = 402 } = {}) {
   const texts = [];
-  const state = { cache, sent: [], widget: null };
+  const state = { cache, sent: [], widget: null, images: {}, photos: 0, backgrounds: 0 };
   const stack = () => ({
-    addText: (text) => { texts.push(text); return {}; }, addStack: stack, addSpacer() {}, layoutVertically() {}, setPadding() {},
+    addText: (text) => { texts.push(text); return {}; }, addImage: () => ({}), addStack: stack, addSpacer() {}, layoutVertically() {},
+    centerAlignContent() {}, setPadding() {}, set backgroundImage(_image) { state.backgrounds++; },
   });
+  class Size { constructor(width, height) { assert.ok(width > 0 && height > 0, `size ${width} × ${height}`); Object.assign(this, { width, height }); } }
+  class DrawContext { drawImageInRect() {} setFillColor() {} fillRect() {} getImage() { return {}; } }
   class FixedDate extends Date { getHours() { return hour; } }
   class Color { static dynamic(light) { return light; } }
   class DateFormatter { string(d) { return this.dateFormat === 'HH.mm' ? '12.34' : localDate(d); } }
@@ -60,13 +63,23 @@ async function run({ family = 'medium', status = 200, body = summary(), stored =
       this.response = { statusCode: status };
       return Promise.resolve(body);
     }
+    loadImage() {
+      state.photos++;
+      if (!photo) return Promise.reject(new Error('no photo'));
+      this.response = { statusCode: 200 };
+      return Promise.resolve({ size: { width: 400, height: 300 } });
+    }
   }
   const globals = {
-    Color, DateFormatter, Request, Date: FixedDate,
+    Color, DateFormatter, Request, Size, DrawContext, Date: FixedDate,
+    Rect: class {}, LinearGradient: class {}, SFSymbol: { named: () => ({ image: {} }) },
+    Device: { screenSize: () => ({ width: screen, height: 874 }) },
     Font: { systemFont: () => 0, semiboldSystemFont: () => 0, boldSystemFont: () => 0 },
     FileManager: { local: () => ({
-      cacheDirectory: () => '/c', joinPath: (a, b) => `${a}/${b}`, fileExists: () => state.cache !== null,
+      cacheDirectory: () => '/c', joinPath: (a, b) => `${a}/${b}`,
+      fileExists: (p) => (p.endsWith('.json') ? state.cache !== null : p in state.images),
       readString: () => state.cache, writeString: (_p, s) => { state.cache = s; },
+      readImage: (p) => state.images[p], writeImage: (p, i) => { state.images[p] = i; },
     }) },
     Keychain: { contains: () => stored !== null, get: () => stored, set() {} },
     ListWidget: function ListWidget() { return stack(); },
@@ -78,35 +91,58 @@ async function run({ family = 'medium', status = 200, body = summary(), stored =
   return { texts, ...state };
 }
 
-test('medium shows dinner, due to-dos, the next timed event and the shopping count', async () => {
-  const { texts, sent, widget } = await run();
+test('medium shows dinner on its photo, due to-dos, the shopping count and the next timed event', async () => {
+  const { texts, sent, widget, photos, backgrounds } = await run();
   assert.deepEqual(sent, [`Bearer ${key}`]);
-  for (const t of ['I aften', 'Quesadillas', '25 min · 2 pers.', '4 varer at handle', '○ Ring til banken', '○ Køb gave', '+ 3 mere', '12.34 Bio']) {
-    assert.ok(texts.includes(t), `${t} missing from ${texts.join(' | ')}`);
-  }
+  assert.deepEqual(texts, ['I AFTEN', 'Quesadillas', '25 min · 2 pers.', 'TO-DO', '3 I DAG', 'Ring til banken', 'Køb gave', '4', 'varer', 'KL. 12.34', 'Bio']);
+  assert.deepEqual([photos, backgrounds], [1, 1]);
   assert.ok(widget.refreshAfterDate > new Date());
 });
 
-test('every size draws', async () => {
-  for (const family of ['small', 'medium', 'large', 'accessoryRectangular']) {
-    assert.ok((await run({ family })).texts.includes('Quesadillas'), family);
+test('without a photo, or when it cannot be fetched, the dish gets its emoji', async () => {
+  const failed = await run({ photo: false });
+  assert.ok(failed.texts.includes('🌮') && failed.backgrounds === 0);
+  const none = await run({ hour: 21 });
+  assert.ok(none.texts.includes('🍗') && none.photos === 0);
+});
+
+test('with nothing due the next to-dos are named', async () => {
+  const todos = { items: [], next: [{ title: 'Airbnb' }, { title: 'Flybilletter' }, { title: 'Gave' }], due: 0, open: 4 };
+  const { texts } = await run({ body: summary({ todos }) });
+  assert.ok(texts.includes('Airbnb') && texts.includes('Flybilletter') && texts.includes('4 ÅBNE') && !texts.includes('Gave'));
+});
+
+test('without an event the last card is tomorrow\'s dinner', async () => {
+  const { texts } = await run({ body: summary({ events: null }) });
+  assert.deepEqual(texts.slice(-2), ['I MORGEN', 'And']);
+});
+
+test('every size draws on every phone', async () => {
+  for (const screen of [320, 375, 390, 402, 414, 430, 440]) for (const family of ['small', 'medium', 'large', 'accessoryRectangular']) {
+    assert.ok((await run({ family, screen })).texts.some((t) => t.includes('Quesadillas')), `${family} at ${screen}`);
   }
 });
 
-test('in the evening it shows tomorrow\'s dinner', async () => {
-  const { texts } = await run({ hour: 21 });
-  assert.ok(texts.includes('I morgen aften') && texts.includes('And') && !texts.includes('Quesadillas'));
+test('data saved by the first version of the widget still draws', async () => {
+  const { image: _i, emoji: _e, ...dinner } = summary().dinner;
+  const { next: _n, ...todos } = summary().todos;
+  assert.ok((await run({ body: summary({ dinner, todos }) })).texts.includes('🍽️'));
 });
 
-test('an empty day reads as empty, and an unread calendar is left out', async () => {
-  const { texts } = await run({ body: summary({ dinner: null, events: null, shopping: 0, todos: { items: [], due: 0, open: 0 } }) });
-  assert.ok(texts.includes('Ikke planlagt') && texts.includes('Intet i dag') && texts.includes('Intet at handle'));
-  assert.ok(!texts.includes('Kalender'));
+test('in the evening the dinner card shows tomorrow\'s dinner, and tonight\'s moves to the last card', async () => {
+  assert.deepEqual((await run({ hour: 21, body: summary({ events: null }) })).texts.slice(-2), ['I AFTEN', 'Quesadillas']);
+  const { texts } = await run({ hour: 21 });
+  assert.ok(texts.includes('I MORGEN AFTEN') && texts.includes('And') && !texts.includes('25 min · 2 pers.'));
+});
+
+test('an empty day reads as empty', async () => {
+  const { texts } = await run({ body: summary({ dinner: null, tomorrow: null, events: null, shopping: 0, todos: { items: [], next: [], due: 0, open: 0 } }) });
+  assert.ok(texts.includes('Ikke planlagt') && texts.includes('Alt er klaret') && texts.includes('0'));
 });
 
 test('offline it shows today\'s last copy with its time, but never yesterday\'s', async () => {
   const today = await run({ offline: true, cache: JSON.stringify(summary()) });
-  assert.ok(today.texts.includes('Quesadillas') && today.texts.includes('Opdateret 12.34'));
+  assert.ok(today.texts.includes('Quesadillas') && today.texts.includes('25 min · 2 pers. · kl. 12.34'));
   const old = await run({ offline: true, cache: JSON.stringify(summary({ today: '2020-01-01' })) });
   assert.ok(old.texts.some((t) => t.startsWith('Kunne ikke hente')));
 });

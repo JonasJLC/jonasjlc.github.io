@@ -113,7 +113,7 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 | `create-issue` | Ferieplan, Strandparken | Posts a saved request to a GitHub issue, labelled `forslag` (and `strandparken` for Strandparken requests). Only the structured request is published, never the chat, emails or surnames. |
 | `voice-transcribe` | Strandparken | Turns a recording from the Forslag chat into text with Google Gemini (`gemini-transcribe-1`). Stores nothing, and asks Google not to store the recording. |
 | `destination-tips` | Ferieplan | Reads the Danish foreign ministry's travel advice (um.dk) for a destination and summarises entry, health and local rules. Saves nothing. |
-| `widget-today` | iPhone widget | Returns today's dinner, due to-dos, remaining calendar events and shopping count for a widget key. Read only, no model call, no health data. |
+| `widget-today` | iPhone widget | Returns today's and tomorrow's dinner with a picture, open to-dos, remaining calendar events and shopping count for a widget key. A dish without a photo borrows one from a similar recipe (`dish.ts`), else gets an emoji. Read only, no model call, no health data. |
 | `sp-status` | Strandparken | Returns who the caller is and how much of the AI budget is left. Makes no model call; used as the deploy smoke test. |
 | `recipe-import` | Strandparken | Turns pasted text, a screenshot or a link into a recipe. For links it reads schema.org recipe data first and falls back to the page text. |
 | `recipe-image` | Strandparken | Fetches a recipe photo for the browser to resize and upload (no model call). |
