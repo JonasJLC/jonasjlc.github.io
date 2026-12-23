@@ -251,6 +251,12 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_staples: {
+        Row: { created_at: string; created_by: string | null; description: string | null; household_id: string; id: string; name: string; updated_at: string };
+        Insert: { created_at?: string; created_by?: string | null; description?: string | null; household_id: string; id?: string; name: string; updated_at?: string };
+        Update: { created_at?: string; created_by?: string | null; description?: string | null; household_id?: string; id?: string; name?: string; updated_at?: string };
+        Relationships: Rel[];
+      };
       sp_todos: {
         Row: {
           completed_at: string | null; completed_by: string | null; created_at: string; created_by: string | null;

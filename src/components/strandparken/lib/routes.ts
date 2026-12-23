@@ -70,7 +70,7 @@ export function legacyAlias(hash: string): string | null {
 export const hrefFor = (view: View) => `#${view}`;
 
 /** The segments of Lister, in segmented-control order. Later ideas add a segment here and a panel in `ListerView`. */
-export const listerSegments = ['indkob', 'todo'] as const;
+export const listerSegments = ['indkob', 'todo', 'faste'] as const;
 export type ListerSegment = (typeof listerSegments)[number];
 
 /** The selected Lister segment from the sub-path (`#lister/todo` gives `todo`). Empty or unknown is Indkøb. */
