@@ -25,6 +25,16 @@ export async function addEntry(householdId: string, date: string, dish: Dish, se
   if (error) throw error;
 }
 
+/**
+ * Replace a day's dish with free text in one update. The row keeps its id, date and servings, so shopping items and
+ * calendar events stay attached. The recipe and idea are cleared in the same statement (`sp_meal_plan_one_dish`).
+ */
+export async function replaceWithFreeText(id: string, freeText: string): Promise<void> {
+  const c = await getClient();
+  const { error } = await c.from('sp_meal_plan_entries').update({ free_text: freeText, recipe_id: null, idea_id: null }).eq('id', id);
+  if (error) throw error;
+}
+
 export async function setServings(id: string, servings: number): Promise<void> {
   const c = await getClient();
   const { error } = await c.from('sp_meal_plan_entries').update({ servings }).eq('id', id);

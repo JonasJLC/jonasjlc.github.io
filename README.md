@@ -115,6 +115,7 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 | `recipe-import` | Strandparken | Turns pasted text, a screenshot or a link into a recipe. For links it reads schema.org recipe data first and falls back to the page text. |
 | `recipe-image` | Strandparken | Fetches a recipe photo for the browser to resize and upload (no model call). |
 | `meal-suggest` | Strandparken | Picks a dinner for an empty day from candidate recipes sent by the app. |
+| `meal-plan-macros` | Strandparken | Writes a week of dinners with kcal and macros (or adjusts the planned ones) from Sundhed's Mål tab. |
 
 Every function has `verify_jwt = false` because it checks the caller's token and household membership itself. The Strandparken functions do this in `_shared/guard.ts` and call the model only through `_shared/anthropic.ts`, which enforces the limits below (ADR-07). `voice-transcribe` calls Gemini itself, under the same limits:
 
