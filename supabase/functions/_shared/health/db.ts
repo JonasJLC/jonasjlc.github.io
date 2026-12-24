@@ -23,6 +23,8 @@ export interface Connection extends Who {
   source: ProviderId;
   lastSyncedAt: string | null;
   stepGoal: number | null;
+  /** The earliest date fetched so far; null until the history backfill has run. */
+  backfilledFrom: string | null;
 }
 
 export interface HealthDb {
@@ -39,7 +41,7 @@ export interface HealthDb {
   deleteTokens(who: Who, provider: ProviderId): Promise<void>;
   /** Connected sources, for one person or (no argument) for everyone. */
   connections(who?: Who): Promise<Connection[]>;
-  upsertConnection(who: Who, source: ProviderId, patch: { stepGoal?: number | null }): Promise<void>;
+  upsertConnection(who: Who, source: ProviderId, patch: { stepGoal?: number | null; backfilledFrom?: string | null }): Promise<void>;
   setSyncResult(who: Who, source: ProviderId, r: { at: string | null; error: string | null }): Promise<void>;
   deleteConnection(who: Who, source: ProviderId): Promise<void>;
   upsertDays(who: Who, days: HealthDay[]): Promise<void>;
@@ -96,7 +98,7 @@ export function adminDb(client?: SupabaseClient): HealthDb {
       if (error) fail('tokens');
     },
     async connections(who) {
-      let q = c.from('sp_health_connections').select('household_id, person, source, last_synced_at, step_goal').in('source', ['oura', 'garmin']);
+      let q = c.from('sp_health_connections').select('household_id, person, source, last_synced_at, step_goal, backfilled_from').in('source', ['oura', 'garmin']);
       if (who) q = q.eq('household_id', who.householdId).eq('person', who.person);
       const { data, error } = await q;
       if (error) fail('connections');
@@ -106,11 +108,13 @@ export function adminDb(client?: SupabaseClient): HealthDb {
         source: r.source as ProviderId,
         lastSyncedAt: r.last_synced_at,
         stepGoal: r.step_goal,
+        backfilledFrom: r.backfilled_from,
       }));
     },
     async upsertConnection(who, source, patch) {
       const row: Record<string, unknown> = { household_id: who.householdId, person: who.person, source, last_error: null };
       if (patch.stepGoal !== undefined) row.step_goal = patch.stepGoal;
+      if (patch.backfilledFrom !== undefined) row.backfilled_from = patch.backfilledFrom;
       const { error } = await c.from('sp_health_connections').upsert(row, { onConflict: 'household_id,person,source' });
       if (error) fail('connections');
     },
@@ -139,6 +143,7 @@ export function adminDb(client?: SupabaseClient): HealthDb {
         activity_goal_unit: d.activity_goal_unit,
         steps: d.steps,
         cycle_day: d.cycle_day,
+        detail: d.detail,
         synced_at: d.last_synced_at,
       }));
       const { error } = await c.from('sp_health_daily').upsert(rows, { onConflict: 'household_id,person,date,source' });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { HttpError } from '../http.ts';
 import { fakeHealthDb } from '../fakes.ts';
-import { mapOura, ouraAccessToken, ouraAuthorizeUrl, ouraConnect, ouraSource, type OuraDeps } from './oura.ts';
+import { grantedScopes, mapOura, ouraAccessToken, ouraAuthorizeUrl, ouraConnect, ouraSource, type OuraDeps } from './oura.ts';
 import { b64, decrypt, encrypt, randomBytes, tokenKey } from './tokens.ts';
 
 const who = { householdId: 'h1', person: 'a' as const };
@@ -64,11 +64,11 @@ async function setup(opts: { expiresIn?: number; responses?: (url: string, init?
   return { db, deps, key, calls, refreshes: () => refreshCount };
 }
 
-Deno.test('authorise URL carries code flow, scope daily, state and an S256 challenge', () => {
+Deno.test('authorise URL carries code flow, the scopes, state and an S256 challenge', () => {
   const u = new URL(ouraAuthorizeUrl({ clientId: 'cid', redirectUri: 'https://x.supabase.co/functions/v1/health-oauth', state: 'st', challenge: 'ch' }));
   assert.equal(u.origin + u.pathname, 'https://cloud.ouraring.com/oauth/authorize');
   assert.equal(u.searchParams.get('response_type'), 'code');
-  assert.equal(u.searchParams.get('scope'), 'daily');
+  assert.equal(u.searchParams.get('scope'), 'daily workout spo2 stress heart_health');
   assert.equal(u.searchParams.get('state'), 'st');
   assert.equal(u.searchParams.get('code_challenge'), 'ch');
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
@@ -158,4 +158,24 @@ Deno.test('fetchDays asks for the range with end_date one day later and returns 
   assert.equal(sleepCall.searchParams.get('start_date'), '2026-11-13');
   assert.equal(sleepCall.searchParams.get('end_date'), '2026-11-21');
   assert.equal((s.calls[0].init?.headers as Record<string, string>).Authorization, 'Bearer acc0');
+});
+
+Deno.test('granted scopes come from the answer without their prefix, or are what was asked for', () => {
+  assert.deepEqual(grantedScopes('extapi:daily extapi:stress'), ['daily', 'stress']);
+  assert.deepEqual(grantedScopes(undefined), ['daily', 'workout', 'spo2', 'stress', 'heart_health']);
+});
+
+Deno.test('a scope that was not granted (401 on an extra) leaves its fields out and never spends a refresh', async () => {
+  const s = await setup({
+    responses: (url) => {
+      if (url.includes('/daily_sleep')) return Response.json(SLEEP);
+      if (url.includes('/daily_activity')) return Response.json(ACTIVITY);
+      if (url.includes('/sleep?')) return Response.json({ data: [{ day: '2026-11-19', type: 'long_sleep', total_sleep_duration: 25_200, average_hrv: 41 }] });
+      return new Response('', { status: 401 });
+    },
+  });
+  const days = await ouraSource(s.deps).fetchDays({ ...who, from: '2026-11-13', to: '2026-11-20' });
+  assert.deepEqual(days[0].detail, { sleep_detail: { asleep: 420 }, recovery: { hrv: 41 }, training: { active_kcal: 412 } });
+  assert.equal(days[0].sleep_score, 81);
+  assert.ok(!s.calls.some((c) => c.url.includes('/oauth/token')));
 });

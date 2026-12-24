@@ -3,9 +3,14 @@
 // while null stays null and means "no data", so the UI can say "Ingen data i nat" instead of hiding the tile.
 import type { Database } from '../../../../lib/supabase/database.types.ts';
 import { personFromKey, type Person } from '../people.ts';
+import { DETAIL_GROUPS, readDetail, type Detail, type DetailGroup } from './detail.ts';
 
-export type Metric = 'sleep_score' | 'activity' | 'steps' | 'cycle_day';
-export const METRICS: readonly Metric[] = ['sleep_score', 'activity', 'steps', 'cycle_day'];
+/** The single numbers, each with its own column. */
+export type BaseMetric = 'sleep_score' | 'activity' | 'steps' | 'cycle_day';
+export const BASE_METRICS: readonly BaseMetric[] = ['sleep_score', 'activity', 'steps', 'cycle_day'];
+/** Everything a person can share or keep to themselves: one switch each. */
+export type Metric = BaseMetric | DetailGroup;
+export const METRICS: readonly Metric[] = ['sleep_score', 'sleep_detail', 'recovery', 'activity', 'steps', 'training', 'stress', 'cycle_day'];
 export type SourceId = 'oura' | 'garmin' | 'manual';
 export type ProviderId = Exclude<SourceId, 'manual'>;
 export const PROVIDERS: readonly ProviderId[] = ['oura', 'garmin'];
@@ -16,7 +21,16 @@ export type SourceRow = Database['public']['Functions']['sp_health_sources']['Re
 export const sourceNames: Record<SourceId, string> = { oura: 'Oura', garmin: 'Garmin', manual: 'Strandparken' };
 
 /** The Danish label of each metric, for switches and cards. */
-export const metricLabels: Record<Metric, string> = { sleep_score: 'Søvn', activity: 'Aktivitet', steps: 'Skridt', cycle_day: 'Min cyklus' };
+export const metricLabels: Record<Metric, string> = {
+  sleep_score: 'Søvnscore',
+  sleep_detail: 'Søvnfaser og sengetider',
+  recovery: 'Restitution, puls og HRV',
+  activity: 'Aktivitetsmål',
+  steps: 'Skridt',
+  training: 'Belastning og træning',
+  stress: 'Stress og energi',
+  cycle_day: 'Min cyklus',
+};
 
 /** Which source wins when two have a value for the same metric: vendor APIs first, the period log last. */
 export const DEFAULT_PRIORITY: readonly SourceId[] = ['oura', 'garmin', 'manual'];
@@ -30,6 +44,8 @@ export interface DayView {
   activity?: ActivityValue | null;
   steps?: number | null;
   cycle_day?: number | null;
+  /** Sleep stages, recovery, stress and training, only the groups the viewer may see and that have data. */
+  detail?: Detail;
   /** Where each shown value came from. */
   sources: Partial<Record<Metric, SourceId>>;
 }
@@ -72,6 +88,13 @@ export function toHealthView(rows: readonly HealthRow[], priority: readonly Sour
     }
     if (!hidden.includes('steps')) view.steps = first('steps', (r) => r.steps);
     if (!hidden.includes('cycle_day')) view.cycle_day = first('cycle_day', (r) => r.cycle_day);
+    const detail: Detail = {};
+    for (const group of DETAIL_GROUPS) {
+      if (hidden.includes(group)) continue;
+      const from = rs.find((r) => readDetail(r.detail)[group]);
+      if (from) Object.assign(detail, { [group]: readDetail(from.detail)[group] });
+    }
+    if (Object.keys(detail).length > 0) view.detail = detail;
     return view;
   });
   return { days, hidden };
@@ -119,8 +142,10 @@ export function sourcesFrom(rows: readonly SourceRow[]): SourceStatus[] {
   });
 }
 
-/** Q6: when a person connects, the confirmation step starts from these. */
-export const defaultSharing: Record<Metric, boolean> = { sleep_score: true, activity: true, steps: true, cycle_day: false };
+/** Q6: when a person connects, the confirmation step starts from these. Body signals and the cycle start private. */
+export const defaultSharing: Record<Metric, boolean> = {
+  sleep_score: true, activity: true, steps: true, sleep_detail: false, recovery: false, training: false, stress: false, cycle_day: false,
+};
 
 /** A person's sharing rows. `confirmed` is false until the confirmation step has saved them; until then nothing is shared. */
 export function sharingFor(rows: readonly { person: string; metric: string; shared: boolean }[], person: Person) {

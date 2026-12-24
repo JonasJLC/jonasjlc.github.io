@@ -139,6 +139,20 @@ parameters), and the API's OpenAPI schema as published in the types of the npm p
 - The same key also gives HRV, Body Battery, resting heart rate, stress, VO2 max, weight and activities. Not used: each needs a
   column, a sharing switch and a place in the app.
 
+### Amendment 2026-12-24: richer data, sharing groups and history
+
+ADR-10 needs more than three numbers a day. `sp_health_daily.detail` (jsonb) holds them in four groups, and each group is one
+sharing switch: `sleep_detail`, `recovery`, `stress` and `training` (`_shared/health/detail.ts`). All four start as not shared,
+also for people who were already connected. `sp_health_for` builds the answer from the allowed groups only.
+
+- **Garmin** (same key): daily summaries, HRV, Body Battery, max metrics and activities.
+- **Oura:** the scopes are now `daily workout spo2 stress heart_health`. They must be ticked on the app in the Oura developer
+  portal first, and an existing connection must be made again to get them. A person may refuse some: the rest still works.
+- **Extras never fail a sync.** Sleep, steps and activity decide whether a sync worked. An extra endpoint that fails is
+  skipped and logged by name, without values.
+- **History:** 180 days, one step of 84 days per run after the recent days, tracked in `sp_health_connections.backfilled_from`.
+  Connecting again starts it over.
+
 ## Consequences
 
 - Good: everything runs on the server on a schedule. No phone automation to keep alive, no paid app, and both scores

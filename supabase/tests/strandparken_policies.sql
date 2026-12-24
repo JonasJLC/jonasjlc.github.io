@@ -270,6 +270,10 @@ reset role;
 insert into public.sp_health_daily (household_id, person, date, source, sleep_score, activity_progress, activity_goal, activity_goal_unit, steps) values
   ('00000000-0000-0000-0000-0000000000a1', 'a', current_date, 'oura', 81, 0.5, 500, 'kcal', 8000),
   ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, 'garmin', 70, 0.7, 10000, 'steps', 7000);
+update public.sp_health_daily set detail = '{"recovery":{"hrv":44},"sleep_detail":{"asleep":440},"training":{"moderate":20}}'
+  where household_id = '00000000-0000-0000-0000-0000000000a1' and person = 'a';
+select pg_temp.try('health: detail takes only the four known groups', '23514',
+  $$update public.sp_health_daily set detail = '{"notes":{"x":1}}' where household_id = '00000000-0000-0000-0000-0000000000a1' and person = 'a'$$);
 insert into private.sp_integration_tokens (household_id, person, provider, access_ciphertext) values
   ('00000000-0000-0000-0000-0000000000a1', 'a', 'oura', 'iv.ct');
 insert into public.sp_health_connections (household_id, person, source, last_error, step_goal) values
@@ -293,13 +297,15 @@ set local role authenticated;
 insert into r select 'health: owner reads own rows only', '1', count(*)::text from public.sp_health_daily;
 insert into r select 'health: owner gets every own metric', '81,8000,0.500', concat_ws(',', sleep_score, steps, activity_progress)
   from public.sp_health_for('a', current_date, current_date) where source = 'oura';
+insert into r select 'health: owner gets every detail group', '44,440,20', concat_ws(',', detail #>> '{recovery,hrv}', detail #>> '{sleep_detail,asleep}', detail #>> '{training,moderate}')
+  from public.sp_health_for('a', current_date, current_date) where source = 'oura';
 insert into r select 'health: nothing hidden from the owner', '{}', hidden::text from public.sp_health_for('a', current_date, current_date) where source = 'oura';
 insert into r select 'health: cycle day counts from the period start', '5', cycle_day::text
   from public.sp_health_for('a', current_date, current_date) where source = 'manual';
 insert into r select 'health: owner reads own cycle log', '1', count(*)::text from public.sp_cycle_log;
 insert into r select 'health: owner sees own error and goal', 'upstream,9000', concat_ws(',', last_error, step_goal)
   from public.sp_health_sources() where person = 'a';
-insert into r select 'health: no sharing rows hides every metric', '{sleep_score,activity,steps,cycle_day}', hidden::text
+insert into r select 'health: no sharing rows hides every metric', '{sleep_score,activity,steps,cycle_day,sleep_detail,recovery,stress,training}', hidden::text
   from public.sp_health_for('b', current_date, current_date) limit 1;
 select pg_temp.try('health: authenticated cannot insert health rows', '42501',
   $$insert into public.sp_health_daily (household_id, person, date, source, steps) values ('00000000-0000-0000-0000-0000000000a1', 'a', current_date - 1, 'oura', 1)$$);
@@ -310,7 +316,7 @@ select pg_temp.try('health: token functions are service role only', '42501',
 select pg_temp.try('health: connections are written by functions only', '42501',
   $$insert into public.sp_health_connections (household_id, person, source) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'garmin')$$);
 select pg_temp.try('health: owner shares sleep', 'ok',
-  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'sleep_score', true), ('00000000-0000-0000-0000-0000000000a1', 'a', 'steps', false)$$);
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'sleep_score', true), ('00000000-0000-0000-0000-0000000000a1', 'a', 'steps', false), ('00000000-0000-0000-0000-0000000000a1', 'a', 'training', true)$$);
 select pg_temp.try('health: cannot write sharing for the other person', '42501',
   $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'steps', true)$$);
 select pg_temp.try('health: owner logs a period start', 'ok',
@@ -322,11 +328,13 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
 set local role authenticated;
 insert into r select 'health: other member reads none of her rows directly', '0', count(*)::text from public.sp_health_daily where person = 'a';
+insert into r select 'health: only the shared detail group comes through', '{"training": {"moderate": 20}}', detail::text
+  from public.sp_health_for('a', current_date, current_date) where source = 'oura';
 insert into r select 'health: a shared metric comes through', '81', sleep_score::text
   from public.sp_health_for('a', current_date, current_date) where source = 'oura';
 insert into r select 'health: an unshared metric is null', 'null,null', concat_ws(',', coalesce(steps::text, 'null'), coalesce(activity_goal::text, 'null'))
   from public.sp_health_for('a', current_date, current_date) where source = 'oura';
-insert into r select 'health: hidden lists the unshared metrics', '{activity,steps,cycle_day}', hidden::text
+insert into r select 'health: hidden lists the unshared metrics', '{activity,steps,cycle_day,sleep_detail,recovery,stress}', hidden::text
   from public.sp_health_for('a', current_date, current_date) where source = 'oura';
 insert into r select 'health: hidden cycle day leaves no manual rows', '0', count(*)::text
   from public.sp_health_for('a', current_date - 10, current_date) where source = 'manual';
@@ -335,7 +343,7 @@ with d as (delete from public.sp_cycle_log where person = 'a' returning 1)
   insert into r select 'health: other member cannot delete her cycle log', '0', count(*)::text from d;
 insert into r select 'health: other member sees her source and last sync, not the error', 'oura,null,null', concat_ws(',', source, coalesce(last_error, 'null'), coalesce(step_goal::text, 'null'))
   from public.sp_health_sources() where person = 'a';
-insert into r select 'health: other member reads her sharing rows', '2', count(*)::text from public.sp_health_sharing where person = 'a';
+insert into r select 'health: other member reads her sharing rows', '3', count(*)::text from public.sp_health_sharing where person = 'a';
 with d as (update public.sp_health_sharing set shared = true where person = 'a' returning 1)
   insert into r select 'health: other member cannot change her sharing', '0', count(*)::text from d;
 

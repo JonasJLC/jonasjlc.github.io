@@ -239,3 +239,18 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 - [ ] "Tilføj fast vare" opens a sheet. Add "Sensodyne tandpasta" with "til følsomme tænder": it appears in the list with the description under the name. A blank name shows "Skriv navnet på varen."
 - [ ] Tap a row to change it, or "Slet" to delete it (with a "Fortryd" toast). The other phone shows the change after it returns to the front.
 - [ ] The cart button on a row puts the product on the shopping list in Indkøb with a toast.
+
+## Sundhed › Overblik (ADR-10; migration `strandparken_health_detail` must be applied, `health-sync` and `health-oauth` redeployed)
+
+- [ ] In the Oura developer portal, the app has Workout, SpO2, Stress and Heart Health ticked, and none of them is required.
+- [ ] Jonas opens the app. After the sync, `sp_health_daily` has Garmin rows with `detail` for the last week, and after two or three syncs back to about 180 days (`backfilled_from`). The `health-sync` log names any extra that failed.
+- [ ] Sleep length, HRV, resting pulse, Body Battery and the latest workout match Garmin Connect for yesterday.
+- [ ] Camilla connects Oura again and says yes to everything. Sleep stages, readiness, SpO2 and stress match the Oura app, and the "Forbind Oura igen" note disappears.
+- [ ] Before anyone changes a switch: Jonas on Camilla's page (and the other way round) sees only what was shared before. The network response lists the new groups in `hidden`, and `detail` is empty.
+- [ ] Turn "Vis min restitution …" on as one person: the other sees the Restitution ring after a reload, and no advice about training while that is off.
+- [ ] With fewer than 7 nights the ring says "Foreløbig" and counts the nights.
+- [ ] On the phone: drag a finger along a chart (the page still scrolls up and down), step back a few days, open the three scores and every tile, and try 130 % text at 360 px.
+- [ ] On the phone: the detail drawer follows the finger and closes when thrown down, and the page behind stays still. The day strip and the insight cards swipe without moving the page sideways.
+- [ ] `Begge`: both people's rings show what each shares and nothing else. When one shares nothing, a single line says so.
+- [ ] Camilla logs the first day of a cycle: from then on a signal's sheet says that it is compared with the same half. Jonas sees no such text unless Camilla shares the cycle.
+- [ ] VoiceOver reads each ring as "Restitution: 72, høj. Se detaljer", and swiping up or down on a chart steps through the days.

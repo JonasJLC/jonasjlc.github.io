@@ -3,6 +3,8 @@
 // - `self`: the signed-in caller, on app open, skipped when the source synced less than 30 minutes ago (unless `force`).
 // - `all`: every connected person, from pg_cron with the cron secret; `hours` limits it to those Copenhagen hours, so one
 //   UTC schedule works across daylight saving time.
+// After the recent days, each run also fetches one step of history, until BACKFILL_DAYS are stored: personal baselines and
+// trends need weeks of data. A failed step is tried again on the next run and never fails the sync.
 // A failing source records a short code in `last_error`, keeps its old rows and never blocks another source.
 // After a person's days are stored, their automatic habits are completed from them (habits.ts, idea 15).
 // Logs carry the function name, outcome, duration and counts only: never values or tokens.
@@ -15,6 +17,9 @@ import { completeHabits, type HabitsDb } from './habits.ts';
 
 export const THROTTLE_MS = 30 * 60_000;
 export const DAYS = 8;
+/** How far back the history goes, and how much of it one run fetches (three of Garmin's 28-day windows). */
+export const BACKFILL_DAYS = 180;
+export const BACKFILL_STEP = 84;
 
 export const SelfInput = z.object({ mode: z.literal('self'), force: z.boolean().optional() });
 export const AllInput = z.object({ mode: z.literal('all'), hours: z.array(z.number().int().min(0).max(23)).max(24).optional() });
@@ -28,9 +33,27 @@ export interface SyncDeps {
 }
 
 /** `habits` is the number of new automatic completions, present only when `SyncDeps.habits` is given. */
-export type Counts = { synced: number; skipped: number; failed: number; habits?: number };
+export type Counts = { synced: number; skipped: number; failed: number; habits?: number; backfilled?: number };
 
 const errorCode = (e: unknown) => (e instanceof HttpError ? e.code : 'internal').slice(0, 80);
+
+/** One step of history, ending the day before what is already stored. */
+async function backfill(deps: SyncDeps, source: HealthSource, c: Connection, recentFrom: string, today: string, counts: Counts): Promise<void> {
+  const target = addDays(today, -(BACKFILL_DAYS - 1));
+  const have = c.backfilledFrom && c.backfilledFrom < recentFrom ? c.backfilledFrom : recentFrom;
+  if (have <= target) return;
+  const who: Who = { householdId: c.householdId, person: c.person };
+  const start = addDays(have, -BACKFILL_STEP);
+  const from = start > target ? start : target;
+  try {
+    const days = await source.fetchDays({ ...who, from, to: addDays(have, -1) });
+    await deps.db.upsertDays(who, days.filter((d) => d.source === c.source));
+    await deps.db.upsertConnection(who, c.source, { backfilledFrom: from });
+    counts.backfilled = (counts.backfilled ?? 0) + days.length;
+  } catch (e) {
+    console.warn(JSON.stringify({ fn: 'health-sync', backfill: c.source, code: errorCode(e) }));
+  }
+}
 
 async function syncConnection(deps: SyncDeps, c: Connection, force: boolean, counts: Counts): Promise<void> {
   const now = deps.now();
@@ -50,6 +73,7 @@ async function syncConnection(deps: SyncDeps, c: Connection, force: boolean, cou
     counts.synced++;
     // After the days are stored. `completeHabits` never throws, so a habit problem cannot turn this sync into a failure.
     if (deps.habits) counts.habits = (counts.habits ?? 0) + (await completeHabits(deps.habits, who, { from, to }, new Date(now)));
+    await backfill(deps, source, c, from, to, counts);
   } catch (e) {
     counts.failed++;
     try {

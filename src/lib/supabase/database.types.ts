@@ -124,15 +124,15 @@ export type Database = {
       };
       sp_health_connections: {
         Row: {
-          connected_at: string; household_id: string; last_error: string | null; last_synced_at: string | null; person: string;
+          backfilled_from: string | null; connected_at: string; household_id: string; last_error: string | null; last_synced_at: string | null; person: string;
           source: string; step_goal: number | null;
         };
         Insert: {
-          connected_at?: string; household_id: string; last_error?: string | null; last_synced_at?: string | null; person: string;
+          backfilled_from?: string | null; connected_at?: string; household_id: string; last_error?: string | null; last_synced_at?: string | null; person: string;
           source: string; step_goal?: number | null;
         };
         Update: {
-          connected_at?: string; household_id?: string; last_error?: string | null; last_synced_at?: string | null; person?: string;
+          backfilled_from?: string | null; connected_at?: string; household_id?: string; last_error?: string | null; last_synced_at?: string | null; person?: string;
           source?: string; step_goal?: number | null;
         };
         Relationships: Rel[];
@@ -140,17 +140,17 @@ export type Database = {
       sp_health_daily: {
         Row: {
           activity_goal: number | null; activity_goal_unit: string | null; activity_progress: number | null; cycle_day: number | null;
-          date: string; household_id: string; id: string; person: string; sleep_score: number | null; source: string;
+          date: string; detail: Json | null; household_id: string; id: string; person: string; sleep_score: number | null; source: string;
           steps: number | null; synced_at: string;
         };
         Insert: {
           activity_goal?: number | null; activity_goal_unit?: string | null; activity_progress?: number | null; cycle_day?: number | null;
-          date: string; household_id: string; id?: string; person: string; sleep_score?: number | null; source: string;
+          date: string; detail?: Json | null; household_id: string; id?: string; person: string; sleep_score?: number | null; source: string;
           steps?: number | null; synced_at?: string;
         };
         Update: {
           activity_goal?: number | null; activity_goal_unit?: string | null; activity_progress?: number | null; cycle_day?: number | null;
-          date?: string; household_id?: string; id?: string; person?: string; sleep_score?: number | null; source?: string;
+          date?: string; detail?: Json | null; household_id?: string; id?: string; person?: string; sleep_score?: number | null; source?: string;
           steps?: number | null; synced_at?: string;
         };
         Relationships: Rel[];
@@ -299,7 +299,7 @@ export type Database = {
         Args: { p_from: string; p_person: string; p_to: string };
         Returns: {
           activity_goal: number | null; activity_goal_unit: string | null; activity_progress: number | null; cycle_day: number | null;
-          date: string; hidden: string[]; sleep_score: number | null; source: string; steps: number | null; synced_at: string;
+          date: string; detail: Json | null; hidden: string[]; sleep_score: number | null; source: string; steps: number | null; synced_at: string;
         }[];
       };
       sp_health_sources: {

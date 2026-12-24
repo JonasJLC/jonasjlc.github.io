@@ -89,15 +89,18 @@ export const madplanDay = (path: readonly string[]): IsoDate | null => (path[1] 
 export const sundhedTabs = ['data', 'vaner', 'maal'] as const;
 export type SundhedTab = (typeof sundhedTabs)[number];
 
+/** Whose numbers Sundhed shows: one person, or the two side by side. */
+export type SundhedWho = Person | 'begge';
+
 /** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Data. */
-export function parseSundhedPath(path: readonly string[]): { tab: SundhedTab; person: Person | null } {
+export function parseSundhedPath(path: readonly string[]): { tab: SundhedTab; person: SundhedWho | null } {
   const tab: SundhedTab = path[0] === 'vaner' ? 'vaner' : path[0] === 'maal' ? 'maal' : 'data';
-  const person = tab === 'data' && (path[1] === 'camilla' || path[1] === 'jonas') ? path[1] : null;
+  const person = tab === 'data' && (path[1] === 'camilla' || path[1] === 'jonas' || path[1] === 'begge') ? path[1] : null;
   return { tab, person };
 }
 
 /** Deep link to a person's health data (idea 12 links here from Jeres dag). Without a person it opens the signed-in person's. */
-export const sundhedHref = (person?: Person | null) => (person ? `#sundhed/data/${person}` : '#sundhed');
+export const sundhedHref = (person?: SundhedWho | null) => (person ? `#sundhed/data/${person}` : '#sundhed');
 
 /** Idea 15's panel. */
 export const sundhedVanerHref = () => '#sundhed/vaner';

@@ -1,6 +1,8 @@
 // The provider-agnostic health shape (idea 10, ADR-06). Every adapter maps its provider's data to `HealthDay`; the edge
 // functions store it in `sp_health_daily`. A missing value is `null`, never 0, so the app can say "Ingen data i nat".
 
+import type { Detail } from './detail.ts';
+
 export type Metric = 'sleep_score' | 'activity' | 'steps' | 'cycle_day';
 export const METRICS: readonly Metric[] = ['sleep_score', 'activity', 'steps', 'cycle_day'];
 
@@ -17,6 +19,8 @@ export interface HealthDay {
   activity_goal_unit: 'steps' | 'kcal' | 'score' | null;
   steps: number | null;
   cycle_day: number | null;
+  /** Sleep stages, recovery, stress and training (detail.ts); null when the provider gave none. */
+  detail: Detail | null;
   source: SourceId;
   last_synced_at: string;
 }

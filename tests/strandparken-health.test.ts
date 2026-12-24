@@ -8,6 +8,7 @@ import {
   formatSync,
   isStale,
   missingDataHint,
+  METRICS,
   sharingFor,
   sourcesFrom,
   toHealthView,
@@ -88,12 +89,13 @@ test('sources map person keys and keep the error only where the database returne
   assert.deepEqual(s.map((x) => [x.person, x.source, x.lastError, x.stepGoal]), [['camilla', 'oura', 'reconnect', null], ['jonas', 'garmin', null, 8000]]);
 });
 
-test('sharing: no rows is unconfirmed (nothing shared); defaults are sleep, activity, steps on and cycle off', () => {
-  assert.deepEqual(defaultSharing, { sleep_score: true, activity: true, steps: true, cycle_day: false });
-  assert.deepEqual(sharingFor([], 'camilla'), { confirmed: false, values: { sleep_score: false, activity: false, steps: false, cycle_day: false } });
+test('sharing: no rows is unconfirmed (nothing shared); defaults are sleep, activity, steps on and the rest off', () => {
+  const off = Object.fromEntries(METRICS.map((m) => [m, false]));
+  assert.deepEqual(defaultSharing, { ...off, sleep_score: true, activity: true, steps: true });
+  assert.deepEqual(sharingFor([], 'camilla'), { confirmed: false, values: off });
   const s = sharingFor([{ person: 'a', metric: 'sleep_score', shared: true }, { person: 'b', metric: 'steps', shared: true }], 'camilla');
   assert.equal(s.confirmed, true);
-  assert.deepEqual(s.values, { sleep_score: true, activity: false, steps: false, cycle_day: false });
+  assert.deepEqual(s.values, { ...off, sleep_score: true });
 });
 
 test('error codes become Danish text; reconnect asks to connect again', () => {
