@@ -58,6 +58,15 @@ export function sourceLine(sources: readonly SourceStatus[], now: Date = new Dat
   return sources.map((s) => formatSync(s.source, s.lastSyncedAt, now)).join(' · ');
 }
 
+/** Why the numbers are old, for the owner: the newest failed sync in words. Null when the last one went well. */
+export function syncProblem(sources: readonly SourceStatus[]): string | null {
+  const s = sources.find((x) => x.lastError);
+  if (!s) return null;
+  const name = s.source === 'garmin' ? 'Garmin' : 'Oura';
+  if (s.lastError === 'reconnect') return `${name} skal forbindes igen, før der kommer nye tal.`;
+  return `${name} svarede ikke sidste gang, så her er tallene fra før.`;
+}
+
 /** False when the owner hides every metric from the viewer: the panel then shows a calm note instead of empty tiles. */
 export const viewerCanSee = (hidden: readonly Metric[]): boolean => !METRICS.every((m) => hidden.includes(m));
 

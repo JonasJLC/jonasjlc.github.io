@@ -244,6 +244,7 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 
 - [ ] In the Oura developer portal, the app has Workout, SpO2, Stress and Heart Health ticked, and none of them is required.
 - [ ] Jonas opens the app. After the sync, `sp_health_daily` has Garmin rows with `detail` for the last week, and after two or three syncs back to about 180 days (`backfilled_from`). The `health-sync` log names any extra that failed.
+- [ ] The round arrow beside "Garmin · synk." fetches at once and the time changes. When a source did not answer, the line below says so. Leaving the app for 5 minutes and coming back also asks again.
 - [ ] Sleep length, HRV, resting pulse, Body Battery and the latest workout match Garmin Connect for yesterday.
 - [ ] Camilla connects Oura again and says yes to everything. Sleep stages, readiness, SpO2 and stress match the Oura app, and the "Forbind Oura igen" note disappears.
 - [ ] Before anyone changes a switch: Jonas on Camilla's page (and the other way round) sees only what was shared before. The network response lists the new groups in `hidden`, and `detail` is empty.

@@ -33,7 +33,7 @@ async function setup(opts: { clientMissing?: boolean } = {}) {
       db, key: () => Promise.resolve(key), fetch, now: () => clock, wait: () => Promise.resolve(),
       client: () => { if (opts.clientMissing) throw new HttpError(503, 'not_configured'); return { id: 'cid', secret: 'cs' }; },
     },
-    garmin: { db, key: () => Promise.resolve(key), fetch, now: () => clock },
+    garmin: { db, key: () => Promise.resolve(key), fetch, now: () => clock, wait: () => Promise.resolve() },
   };
   const caller = { ...fakeCaller(), person: 'a' as const };
   return { db, deps, caller, calls, stateKey, tick: (ms: number) => { clock += ms; } };

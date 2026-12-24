@@ -124,7 +124,7 @@ withdraws the Personal API.
 
 Sources: Garmin's own reference client, https://github.com/garmin/connect-personal-api-python (token handling, paths,
 parameters), and the API's OpenAPI schema as published in the types of the npm package
-`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Not yet run against a real key.
+`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Run against a real key since 23 December 2026. A request that gets 5xx or no connection is tried again after 1 and 3 seconds, and the log names the data set and the status.
 
 | Need | Request (host `personal.connectapi.garmin.com`) | Fields |
 |---|---|---|

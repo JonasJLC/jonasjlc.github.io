@@ -3,7 +3,7 @@ import test from 'node:test';
 import { headline, insights, weekReport, workoutName, formatNumber } from '../src/components/strandparken/lib/health/insights.ts';
 import type { Detail } from '../src/components/strandparken/lib/health/detail.ts';
 import type { DayView } from '../src/components/strandparken/lib/health/model.ts';
-import { axis, dayLabel, habitLogs, smoothPath, openingDay, rolling, stageRuns, weekdayLabel } from '../src/components/strandparken/lib/health/overview.ts';
+import { axis, dayLabel, habitLogs, missingRecovery, smoothPath, openingDay, rolling, stageRuns, weekdayLabel } from '../src/components/strandparken/lib/health/overview.ts';
 import { patterns } from '../src/components/strandparken/lib/health/patterns.ts';
 import {
   activeWeek, bandOf, baseline, bodySigns, hrvWeek, pointsFor, regularity, regularText, clockMinutes, formatClock, formatMinutes, historyOf, load, readSignal, recovery, shiftDate, sleepPlan, strain, strainScore, strainTarget,
@@ -11,6 +11,7 @@ import {
 import { cycleHalf, cycleLength } from '../src/components/strandparken/lib/health/cycle.ts';
 import { movePlan } from '../src/components/strandparken/lib/health/plan.ts';
 import { together } from '../src/components/strandparken/lib/health/together.ts';
+import { syncProblem } from '../src/components/strandparken/lib/health/view.ts';
 import { healthFixture } from '../src/dev/strandparken/health-fixture.ts';
 
 const TODAY = '2026-12-24';
@@ -275,4 +276,16 @@ test('together: one sentence that fits both, and advice for tonight only on the 
   assert.match(together(side('jonas', 60, '08:30'), side('camilla', 60, '06:00'), true).at(-1)!, /^Camilla skal i seng først/);
   assert.equal(together(side('jonas', 40, '07:00'), side('camilla', 60, '07:00'), false).length, 1);
   assert.deepEqual(together({ person: 'jonas', date: TODAY, history: historyOf([]) }, side('camilla', 60, '07:00'), true), []);
+});
+
+test('an empty ring says whether the numbers are on their way or the night was not measured', () => {
+  assert.match(missingRecovery([day(0)].map((d) => ({ ...d, detail: null }))), /ikke hentet endnu/);
+  assert.match(missingRecovery([day(0, { training: { moderate: 10 } })]), /om natten/);
+});
+
+test('syncProblem names the source and what to do', () => {
+  const s = (lastError: string | null) => [{ person: 'jonas' as const, source: 'garmin' as const, connectedAt: '', lastSyncedAt: null, lastError, stepGoal: null }];
+  assert.equal(syncProblem(s(null)), null);
+  assert.match(syncProblem(s('upstream'))!, /^Garmin svarede ikke/);
+  assert.match(syncProblem(s('reconnect'))!, /forbindes igen/);
 });
