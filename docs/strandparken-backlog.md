@@ -22,7 +22,7 @@ Things found or deferred while building, outside the delivery plan in the design
 
 ## Known gaps in shipped slices
 
-- **Sundhed shows the Data panel only (idea 11).** Deferred: D38 curated cycle-phase explanations for Jonas (roadmap Q10, needs Camilla's approval of each text), goals (§5.4.3), nutrition (§5.4.2) and training (§5.4.4). Not yet tried in a browser: both phones at 360 and 520 px, 130 % text, sharing off as Camilla then reload as Jonas, keyboard and reduced motion.
+- **Sundhed: what the overview leaves out (ADR-10).** Curated cycle-phase explanations for Jonas (roadmap Q10, needs Camilla's approval of each text), heart rate through the day (Oura scope `heartrate`, Garmin epochs), weight, and Garmin's own training status. Push notifications for insights would need the same Web Push work as habit reminders. The weights in `scores.ts` were set by reasoning and made-up data: compare them with how the days felt after a month.
 
 - **To-do has no recurrence (idea 5, roadmap Q3).** Recurring chores are not supported; add a "Gentag" option to a to-do if needed.
 - **Completed to-dos older than 30 days stay in `sp_todos`.** They are hidden, not deleted; add a clean-up if the table grows.

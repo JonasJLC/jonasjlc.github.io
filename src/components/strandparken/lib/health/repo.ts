@@ -35,7 +35,7 @@ export async function setSharing(householdId: string, person: Person, metric: Me
   if (error) throw error;
 }
 
-/** The confirmation step (Q6): writes all four rows in one request. */
+/** The confirmation step (Q6): writes one row per switch in one request. */
 export async function saveSharing(householdId: string, person: Person, values: Record<Metric, boolean>): Promise<void> {
   const c = await getClient();
   const rows = METRICS.map((metric) => ({ household_id: householdId, person: keyFromPerson(person), metric, shared: values[metric] }));

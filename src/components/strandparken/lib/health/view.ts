@@ -1,6 +1,6 @@
 // The Sundhed data view's view model (idea 11): pure functions, no React. Plan 12 (Jeres dag) and plan 15 (Vaner) extend
 // or reuse these. Hidden metrics (the owner's choice) are left out; null is "no data"; yesterday is never shown as today.
-import { formatSync, isStale, METRICS, type DayView, type Metric, type SourceStatus } from './model.ts';
+import { BASE_METRICS, formatSync, isStale, METRICS, type DayView, type Metric, type SourceStatus } from './model.ts';
 
 export type TileKey = 'sleep' | 'activity' | 'steps' | 'cycle';
 export interface Tile {
@@ -49,46 +49,6 @@ export function freshness(days: readonly DayView[], today: string): Freshness {
   return { day: stale ? null : (days.find((d) => d.date === today) ?? null), stale, newest };
 }
 
-export type TrendMetric = 'sleep_score' | 'activity';
-export interface TrendEntry {
-  date: string;
-  /** One-letter weekday: M T O T F L S. */
-  letter: string;
-  /** Full weekday for screen readers: "Fredag". */
-  label: string;
-  value: number | null;
-  isToday: boolean;
-}
-export interface Trend {
-  entries: TrendEntry[];
-  average: number;
-}
-
-const dayLetters = ['S', 'M', 'T', 'O', 'T', 'F', 'L'];
-const dayNames = ['Søndag', 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag'];
-const shift = (date: string, n: number) => {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-
-/** Seven entries ending today. Activity is percent of goal. Null when no day has a value (the chart is then not drawn). */
-export function trend(days: readonly DayView[], today: string, metric: TrendMetric): Trend | null {
-  const valueOf = (d: DayView | undefined): number | null => {
-    if (!d) return null;
-    if (metric === 'sleep_score') return d.sleep_score == null ? null : d.sleep_score;
-    return d.activity == null ? null : Math.round(d.activity.progress * 100);
-  };
-  const entries = Array.from({ length: 7 }, (_, i): TrendEntry => {
-    const date = shift(today, i - 6);
-    const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
-    return { date, letter: dayLetters[dow], label: dayNames[dow], value: valueOf(days.find((d) => d.date === date)), isToday: date === today };
-  });
-  const values = entries.flatMap((e) => (e.value === null ? [] : [e.value]));
-  if (values.length === 0) return null;
-  return { entries, average: Math.round(values.reduce((a, b) => a + b, 0) / values.length) };
-}
-
 /** Bar height in percent: 0 to 100, so a value above 100 % is a full bar (the number still says the real value). */
 export const barHeight = (value: number): number => Math.min(100, Math.max(0, value));
 
@@ -135,7 +95,7 @@ export function dayCard(input: {
 }): DayCard {
   const { days, today, hidden, sources, isOwner, now = new Date() } = input;
   if (sources.length === 0) return { rows: [], sync: null, empty: 'not-connected' };
-  const visible = METRICS.filter((m) => m !== 'steps' && !hidden.includes(m));
+  const visible = BASE_METRICS.filter((m) => m !== 'steps' && !hidden.includes(m));
   if (visible.length === 0) return { rows: [], sync: sourceLine(sources, now), empty: 'not-shared' };
 
   const { day } = freshness(days, today);

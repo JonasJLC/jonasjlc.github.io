@@ -1,9 +1,11 @@
-// Oura API v2 adapter (ADR-06 Decision 1). Camilla connects once with the OAuth2 authorisation code flow + PKCE (scope
-// `daily`); the function keeps the tokens encrypted and refreshes them itself. Oura refresh tokens are single-use, so a
+// Oura API v2 adapter (ADR-06 Decision 1). Camilla connects once with the OAuth2 authorisation code flow + PKCE (the scopes
+// in OURA_SCOPE, each of which can be declined at Oura except `daily`); the function keeps the tokens encrypted and refreshes them itself. Oura refresh tokens are single-use, so a
 // refresh first takes a lease in the database (advisory lock inside the RPC) and stores the new pair only if nobody
 // overtook it; a run that finds the lease taken waits for the winner's pair instead of spending the token again.
 import { HttpError } from '../http.ts';
 import type { HealthDb, Who } from './db.ts';
+import type { Detail } from './detail.ts';
+import { NO_EXTRAS, ouraDetails, type OuraActivityDetail, type OuraExtras } from './oura-detail.ts';
 import { addDays, day, goal, hasValues, progress } from './normalise.ts';
 import { decrypt, encrypt } from './tokens.ts';
 import type { FetchContext, HealthDay, HealthSource } from './types.ts';
@@ -12,7 +14,11 @@ export const OURA_AUTHORIZE = 'https://cloud.ouraring.com/oauth/authorize';
 export const OURA_TOKEN = 'https://api.ouraring.com/oauth/token';
 export const OURA_REVOKE = 'https://api.ouraring.com/oauth/revoke';
 export const OURA_API = 'https://api.ouraring.com/v2/usercollection';
-export const OURA_SCOPE = 'daily';
+/**
+ * `daily` carries the scores, activity, sleep stages, HRV, resting heart rate and temperature. The others add training,
+ * blood oxygen, daytime stress, and VO2 max with cardiovascular age. All must be enabled on the app in Oura's developer portal.
+ */
+export const OURA_SCOPE = 'daily workout spo2 stress heart_health';
 const UA = { 'User-Agent': 'Strandparken/1.0' };
 /** How long one run may hold the refresh lease. */
 export const LEASE_SECONDS = 30;
@@ -55,7 +61,7 @@ export function ouraAuthorizeUrl(o: { clientId: string; redirectUri: string; sta
   return u.toString();
 }
 
-type Grant = { access: string; refresh: string; expiresAt: string };
+type Grant = { access: string; refresh: string; expiresAt: string; scopes: string[] };
 
 async function tokenRequest(deps: OuraDeps, form: Record<string, string>): Promise<Grant> {
   const c = deps.client();
@@ -72,11 +78,15 @@ async function tokenRequest(deps: OuraDeps, form: Record<string, string>): Promi
   // 400/401 is invalid_grant: the code or refresh token is spent or revoked. Only a new connect fixes that.
   if (res.status === 400 || res.status === 401) throw new HttpError(409, 'reconnect');
   if (!res.ok) throw new HttpError(502, 'upstream');
-  const body = (await res.json().catch(() => null)) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown } | null;
+  const body = (await res.json().catch(() => null)) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown } | null;
   if (typeof body?.access_token !== 'string' || typeof body.refresh_token !== 'string') throw new HttpError(502, 'upstream');
   const ttl = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 86_400;
-  return { access: body.access_token, refresh: body.refresh_token, expiresAt: new Date(deps.now() + ttl * 1000).toISOString() };
+  return { access: body.access_token, refresh: body.refresh_token, expiresAt: new Date(deps.now() + ttl * 1000).toISOString(), scopes: grantedScopes(body.scope) };
 }
+
+/** What the person actually granted. Oura answers with `extapi:`-prefixed names; without an answer it is what we asked for. */
+export const grantedScopes = (scope: unknown): string[] =>
+  (typeof scope === 'string' && scope.trim() ? scope : OURA_SCOPE).trim().split(/\s+/).map((s) => s.replace(/^extapi:/, ''));
 
 /** Code → tokens, stored encrypted (connect). */
 export async function ouraConnect(deps: OuraDeps, who: Who, o: { code: string; verifier: string; redirectUri: string }): Promise<void> {
@@ -86,9 +96,10 @@ export async function ouraConnect(deps: OuraDeps, who: Who, o: { code: string; v
     access: await encrypt(g.access, key),
     refresh: await encrypt(g.refresh, key),
     expiresAt: g.expiresAt,
-    scopes: [OURA_SCOPE],
+    scopes: g.scopes,
   });
-  await deps.db.upsertConnection(who, 'oura', {});
+  // New scopes may unlock older days too, so the history is fetched again.
+  await deps.db.upsertConnection(who, 'oura', { backfilledFrom: null });
 }
 
 /**
@@ -137,11 +148,12 @@ export async function ouraRevoke(deps: OuraDeps, who: Who): Promise<void> {
 }
 
 type OuraSleep = { day?: unknown; score?: unknown };
-type OuraActivity = { day?: unknown; steps?: unknown; active_calories?: unknown; target_calories?: unknown };
+type OuraActivity = OuraActivityDetail & { steps?: unknown; target_calories?: unknown };
 
 /** Maps the two collections to days in [from, to]. Activity: goal = target_calories (kcal), progress = active / target. */
-export function mapOura(sleep: OuraSleep[], activity: OuraActivity[], from: string, to: string, at: Date): HealthDay[] {
+export function mapOura(sleep: OuraSleep[], activity: OuraActivity[], from: string, to: string, at: Date, details: ReadonlyMap<string, Detail> = new Map()): HealthDay[] {
   const byDay = new Map<string, { sleep?: OuraSleep; activity?: OuraActivity }>();
+  for (const d of details.keys()) byDay.set(d, {});
   for (const s of sleep) if (typeof s.day === 'string') byDay.set(s.day, { ...byDay.get(s.day), sleep: s });
   for (const a of activity) if (typeof a.day === 'string') byDay.set(a.day, { ...byDay.get(a.day), activity: a });
   return [...byDay]
@@ -155,6 +167,7 @@ export function mapOura(sleep: OuraSleep[], activity: OuraActivity[], from: stri
         activity_goal: target,
         activity_goal_unit: 'kcal',
         activity_progress: target === null ? null : progress(v.activity?.active_calories, target),
+        detail: details.get(d) ?? null,
       }, at);
     })
     .filter(hasValues);
@@ -186,6 +199,28 @@ async function collection<T>(deps: OuraDeps, token: string, name: string, from: 
   return out;
 }
 
+/** An extra collection: none when the scope is not granted (401 or 403) or Oura does not answer. Logged by name, never by value. */
+async function extra<T>(deps: OuraDeps, token: string, name: string, from: string, to: string): Promise<T[]> {
+  let code = 'scope';
+  try {
+    const rows = await collection<T>(deps, token, name, from, to);
+    if (rows !== 401) return rows;
+  } catch (e) {
+    code = e instanceof HttpError ? e.code : 'internal';
+  }
+  console.warn(JSON.stringify({ fn: 'oura', extra: name, code }));
+  return [];
+}
+
+async function extras(deps: OuraDeps, token: string, from: string, to: string): Promise<OuraExtras> {
+  const get = <K extends keyof OuraExtras>(name: string) => extra<OuraExtras[K][number]>(deps, token, name, from, to) as Promise<OuraExtras[K]>;
+  const [nights, readiness, workouts, spo2, stress, resilience, vo2, cardio] = await Promise.all([
+    get<'nights'>('sleep'), get<'readiness'>('daily_readiness'), get<'workouts'>('workout'), get<'spo2'>('daily_spo2'),
+    get<'stress'>('daily_stress'), get<'resilience'>('daily_resilience'), get<'vo2'>('vO2_max'), get<'cardio'>('daily_cardiovascular_age'),
+  ]);
+  return { ...NO_EXTRAS, nights, readiness, workouts, spo2, stress, resilience, vo2, cardio };
+}
+
 export function ouraSource(deps: OuraDeps): HealthSource {
   return {
     id: 'oura',
@@ -195,7 +230,11 @@ export function ouraSource(deps: OuraDeps): HealthSource {
       for (let attempt = 0; attempt < 2; attempt++) {
         const sleep = await collection<OuraSleep>(deps, token, 'daily_sleep', ctx.from, ctx.to);
         const activity = sleep === 401 ? 401 : await collection<OuraActivity>(deps, token, 'daily_activity', ctx.from, ctx.to);
-        if (sleep !== 401 && activity !== 401) return mapOura(sleep, activity, ctx.from, ctx.to, new Date(deps.now()));
+        if (sleep !== 401 && activity !== 401) {
+          // Only after the core has answered: from here a 401 means a scope that was not granted, not a stale token.
+          const details = ouraDetails(activity, await extras(deps, token, ctx.from, ctx.to));
+          return mapOura(sleep, activity, ctx.from, ctx.to, new Date(deps.now()), details);
+        }
         if (attempt === 0) token = await ouraAccessToken(deps, who, token); // refresh once, then try again
       }
       throw new HttpError(409, 'reconnect');

@@ -96,6 +96,34 @@
   --sp-habit-sand: #8C6D2F;
   --sp-habit-sand-tint: #F3EBD6;
   --sp-habit-sand-ink: #66501A;
+  /* Sundhed charts (ADR-10), checked as a set on the white card with the dataviz validator: 3:1 as marks, and neighbours apart
+     for colour-blind readers. Always marks, never text. Restitution uses high/mid/low and always says the band in words. */
+  --sp-viz-sleep: #6F57B5;
+  --sp-viz-strain: #2B7CB8;
+  --sp-viz-high: #2F8A57;
+  --sp-viz-mid: #B9770F;
+  --sp-viz-low: #B9502B;
+  --sp-viz-deep: #2F4FA0;
+  --sp-viz-rem: #A0569F;
+  --sp-viz-light: #3E95D6;
+  --sp-viz-awake: #B9770F;
+  --sp-viz-sleep-tint: #ECE8F6;
+  --sp-viz-strain-tint: #E0ECF5;
+  --sp-viz-high-tint: #DFF0E5;
+  --sp-viz-mid-tint: #F7EBD3;
+  --sp-viz-low-tint: #F8E4DB;
+  /* Sundhed's hero: the app's green at night, with rings that light up. Text on it is hero-ink or hero-muted (4.5:1). */
+  --sp-hero: #173A2C;
+  --sp-hero-deep: #0F2A20;
+  --sp-hero-ink: #F5F1E8;
+  --sp-hero-muted: #B9C9BE;
+  --sp-hero-track: #2C5142;
+  --sp-hero-panel: #214839;
+  --sp-glow-sleep: #B9A5F5;
+  --sp-glow-strain: #7CC4F2;
+  --sp-glow-high: #7FDDA0;
+  --sp-glow-mid: #F2C265;
+  --sp-glow-low: #F79B79;
   --sp-scrim: rgba(27, 38, 32, 0.45);
   --sp-primary-pressed: color-mix(in oklab, var(--sp-primary) 96%, black); /* UI spec §5.2: pressed is 4% darker */
 
@@ -236,6 +264,31 @@
   --color-sp-habit-sand: var(--sp-habit-sand);
   --color-sp-habit-sand-tint: var(--sp-habit-sand-tint);
   --color-sp-habit-sand-ink: var(--sp-habit-sand-ink);
+  --color-sp-viz-sleep: var(--sp-viz-sleep);
+  --color-sp-viz-strain: var(--sp-viz-strain);
+  --color-sp-viz-high: var(--sp-viz-high);
+  --color-sp-viz-mid: var(--sp-viz-mid);
+  --color-sp-viz-low: var(--sp-viz-low);
+  --color-sp-viz-deep: var(--sp-viz-deep);
+  --color-sp-viz-rem: var(--sp-viz-rem);
+  --color-sp-viz-light: var(--sp-viz-light);
+  --color-sp-viz-awake: var(--sp-viz-awake);
+  --color-sp-viz-sleep-tint: var(--sp-viz-sleep-tint);
+  --color-sp-viz-strain-tint: var(--sp-viz-strain-tint);
+  --color-sp-viz-high-tint: var(--sp-viz-high-tint);
+  --color-sp-viz-mid-tint: var(--sp-viz-mid-tint);
+  --color-sp-viz-low-tint: var(--sp-viz-low-tint);
+  --color-sp-hero: var(--sp-hero);
+  --color-sp-hero-deep: var(--sp-hero-deep);
+  --color-sp-hero-ink: var(--sp-hero-ink);
+  --color-sp-hero-muted: var(--sp-hero-muted);
+  --color-sp-hero-track: var(--sp-hero-track);
+  --color-sp-hero-panel: var(--sp-hero-panel);
+  --color-sp-glow-sleep: var(--sp-glow-sleep);
+  --color-sp-glow-strain: var(--sp-glow-strain);
+  --color-sp-glow-high: var(--sp-glow-high);
+  --color-sp-glow-mid: var(--sp-glow-mid);
+  --color-sp-glow-low: var(--sp-glow-low);
   --color-sp-scrim: var(--sp-scrim);
   --color-sp-primary-pressed: var(--sp-primary-pressed);
 
@@ -294,11 +347,14 @@
   --animate-sp-scrim-in: sp-scrim-in 220ms ease-out;
   --animate-sp-scrim-out: sp-scrim-out 220ms ease-in;
   --animate-sp-tick: sp-tick 120ms ease-out;
+  /* Sundhed only (ADR-10): a chart is drawn from left to right when its numbers change. */
+  --animate-sp-draw: sp-draw 700ms cubic-bezier(0.22, 1, 0.36, 1);
 
   @keyframes sp-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
   @keyframes sp-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
   @keyframes sp-scrim-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes sp-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes sp-draw { from { clip-path: inset(-10% 100% -10% -5%); } to { clip-path: inset(-10% -5% -10% -5%); } }
   @keyframes sp-tick { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
 }
 
@@ -429,3 +485,14 @@ html[data-sp-action] { --sp-toast-offset: calc(var(--sp-bar-h) + var(--sp-action
 /* Price sheet in Indkøb (.sp-prices-*): money reads in aligned figures. */
 .sp-prices-total { font-variant-numeric: tabular-nums; }
 .sp-prices-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Sundhed › Overblik. The rings' numbers and every value that changes under the finger keep their width. */
+@utility sp-figures { font-variant-numeric: tabular-nums; }
+@utility sp-stat-xl { font-family: var(--font-sp-serif); font-weight: 400; font-size: 4.25rem; line-height: 1; letter-spacing: -0.02em; }
+@utility sp-hero-ground { background: radial-gradient(120% 70% at 50% 0%, var(--sp-hero-panel), transparent 70%), linear-gradient(var(--sp-hero), var(--sp-hero-deep)); }
+/* The rings fill when a day is opened and move on to the next day's value. */
+@utility sp-ring-fill { transition: stroke-dasharray 800ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease; }
+@utility sp-ring-glow { filter: drop-shadow(0 0 5px color-mix(in oklab, currentColor 55%, transparent)); }
+@utility sp-snap-row { scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+/* Scrubbing a chart sideways must still let the page scroll up and down. */
+@utility sp-scrub { touch-action: pan-y; }

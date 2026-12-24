@@ -118,7 +118,7 @@ Deno.test('disconnect revokes at Oura, deletes tokens and connection, and the da
   const who = { householdId: 'h1', person: 'a' as const };
   const { url } = await run(s.deps, s.caller, { action: 'oura-start' }, null) as { url: string };
   await callback(s.deps, new URL(`${REDIRECT}?code=abc&state=${new URL(url).searchParams.get('state')}`));
-  await s.db.upsertDays(who, [{ date: '2026-11-20', source: 'oura', sleep_score: 80, activity_progress: null, activity_goal: null, activity_goal_unit: null, steps: null, cycle_day: null, last_synced_at: '' }]);
+  await s.db.upsertDays(who, [{ date: '2026-11-20', source: 'oura', sleep_score: 80, activity_progress: null, activity_goal: null, activity_goal_unit: null, steps: null, cycle_day: null, detail: null, last_synced_at: '' }]);
   await run(s.deps, s.caller, { action: 'disconnect', source: 'oura', deleteData: false }, null);
   assert.ok(s.calls.some((c) => c.url.startsWith('https://api.ouraring.com/oauth/revoke')));
   assert.equal(s.db.tokens.size, 0);

@@ -111,8 +111,11 @@ export function fakeHealthDb(now: () => number = () => Date.now()): HealthDb & {
     connections: (w) => Promise.resolve(conns.filter((c) => !w || same(c, w)).map((c) => ({ ...c }))),
     upsertConnection: (w, s, patch) => {
       const c = conns.find((x) => same(x, w) && x.source === s);
-      if (c) { if (patch.stepGoal !== undefined) c.stepGoal = patch.stepGoal; }
-      else conns.push({ ...w, source: s, lastSyncedAt: null, stepGoal: patch.stepGoal ?? null });
+      if (c) {
+        if (patch.stepGoal !== undefined) c.stepGoal = patch.stepGoal;
+        if (patch.backfilledFrom !== undefined) c.backfilledFrom = patch.backfilledFrom;
+      }
+      else conns.push({ ...w, source: s, lastSyncedAt: null, stepGoal: patch.stepGoal ?? null, backfilledFrom: patch.backfilledFrom ?? null });
       errors.set(k(w, s), null);
       return Promise.resolve();
     },

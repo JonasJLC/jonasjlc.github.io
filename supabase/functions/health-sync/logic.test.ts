@@ -24,10 +24,11 @@ function source(id: ProviderId, behaviour: 'ok' | Error = 'ok') {
   return s;
 }
 
-async function setup(sources: Partial<Record<ProviderId, HealthSource>>) {
+/** Connections whose history is already in place, unless `backfilledFrom` says otherwise. */
+async function setup(sources: Partial<Record<ProviderId, HealthSource>>, backfilledFrom: string | null = '2026-01-01') {
   const db = fakeHealthDb(() => NOW);
-  await db.upsertConnection(camilla, 'oura', {});
-  await db.upsertConnection(jonas, 'garmin', {});
+  await db.upsertConnection(camilla, 'oura', { backfilledFrom });
+  await db.upsertConnection(jonas, 'garmin', { backfilledFrom });
   return { db, deps: { db, sources, now: () => NOW } };
 }
 
@@ -134,4 +135,31 @@ Deno.test('a failed sync completes no habits, and mode all covers every person',
   const counts = await syncAll({ ...deps, habits });
   assert.deepEqual(counts, { synced: 1, skipped: 0, failed: 1, habits: 1 });
   assert.deepEqual(habits.completions.map((c) => c.person), ['b']);
+});
+
+Deno.test('history: each run fetches one step back until 180 days are stored, then stops', async () => {
+  const oura = source('oura');
+  const { db, deps } = await setup({ oura }, null);
+  const run = () => syncPerson(deps, camilla, { force: true });
+  assert.deepEqual(await run(), { synced: 1, skipped: 0, failed: 0, backfilled: 2 });
+  assert.deepEqual(oura.asked.map((c) => [c.from, c.to]), [['2026-11-13', '2026-11-20'], ['2026-08-21', '2026-11-12']]);
+  assert.equal(db.conns[0].backfilledFrom, '2026-08-21');
+  await run();
+  await run();
+  assert.equal(db.conns[0].backfilledFrom, '2026-05-25', '180 days, today included');
+  const before = oura.asked.length;
+  assert.deepEqual(await run(), { synced: 1, skipped: 0, failed: 0 });
+  assert.equal(oura.asked.length, before + 1, 'only the recent days');
+});
+
+Deno.test('history: a failed step leaves the sync a success and is tried again', async () => {
+  let fail = true;
+  const inner = source('oura');
+  const flaky: HealthSource = { id: 'oura', fetchDays: (c) => (fail && c.to < '2026-11-13' ? Promise.reject(new HttpError(429, 'rate_limited')) : inner.fetchDays(c)) };
+  const { db, deps } = await setup({ oura: flaky }, null);
+  assert.deepEqual(await syncPerson(deps, camilla), { synced: 1, skipped: 0, failed: 0 });
+  assert.equal(db.errors.get('h1/a/oura'), null);
+  assert.equal(db.conns[0].backfilledFrom, null);
+  fail = false;
+  assert.equal((await syncPerson(deps, camilla, { force: true })).backfilled, 2);
 });

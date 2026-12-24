@@ -99,3 +99,15 @@ for (const k of ['sage', 'moss', 'sky', 'lavender', 'plum', 'rose', 'clay', 'san
       assert.ok(r >= 3, `${r.toFixed(2)}:1`);
     });
 }
+
+// Sundhed › Overblik (ADR-10): chart marks on the white card, and the insight icons on their tints (WCAG 1.4.11, 3:1).
+for (const k of ['sleep', 'strain', 'high', 'mid', 'low', 'deep', 'rem', 'light', 'awake'])
+  test(`viz ${k} on surface is at least 3:1`, () => {
+    const r = ratio(c(`viz-${k}`), c('surface'));
+    assert.ok(r >= 3, `${r.toFixed(2)}:1`);
+  });
+for (const k of ['sleep', 'strain', 'high', 'mid', 'low'])
+  test(`viz ${k} on its tint is at least 3:1; ink on the tint is at least 4.5:1`, () => {
+    assert.ok(ratio(c(`viz-${k}`), c(`viz-${k}-tint`)) >= 3, ratio(c(`viz-${k}`), c(`viz-${k}-tint`)).toFixed(2));
+    assert.ok(ratio(c('muted'), c(`viz-${k}-tint`)) >= 4.5);
+  });

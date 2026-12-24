@@ -5,18 +5,18 @@ import type { Habit } from '../lib/habits/model';
 import { availableMetrics } from '../lib/habits/view';
 import { useHealth } from '../lib/health/use-health';
 import { keyFromPerson, people, type Person } from '../lib/people';
-import { parseSundhedPath, sundhedHref, sundhedTabs, type SundhedTab } from '../lib/routes';
+import { parseSundhedPath, sundhedHref, sundhedTabs, type SundhedTab, type SundhedWho } from '../lib/routes';
 import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
-import { DataPanel } from './DataPanel';
+import { BeggePanel, DataPanel } from './DataPanel';
 import { HabitSheet } from './HabitSheet';
 import { MaalPanel } from './MaalPanel';
 import { VanerPanel, type VanerPanelProps } from './VanerPanel';
 
 type Props = { path: string[]; person: Person; householdId: string | null };
 
-type PanelProps = Props & { viewed: Person; onPerson: (p: Person) => void; vaner: VanerPanelProps };
+type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => void; vaner: VanerPanelProps };
 
 /**
  * One entry per Sundhed panel, in `sundhedTabs` order. The segmented control is drawn when there are two or more. "Vaner"
@@ -24,16 +24,16 @@ type PanelProps = Props & { viewed: Person; onPerson: (p: Person) => void; vaner
  */
 const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps) => ReactNode; headerAction?: (p: { onNew: () => void }) => ReactNode }>> = {
   data: {
-    label: 'Data',
-    panel: ({ householdId, person, viewed, onPerson }) => (
+    label: 'Overblik',
+    panel: ({ householdId, person, viewed, onPerson, vaner }) => (
       <div className="flex flex-col gap-sp-gap">
         <SegmentedControl
           aria-label="Person"
-          options={(['camilla', 'jonas'] as const).map((p) => ({ value: p, label: people[p].name }))}
+          options={[...(['camilla', 'jonas'] as const).map((p) => ({ value: p, label: people[p].name })), { value: 'begge', label: 'Begge' }]}
           value={viewed}
-          onValueChange={(v) => onPerson(v === 'camilla' ? 'camilla' : 'jonas')}
+          onValueChange={(v) => onPerson(v === 'camilla' || v === 'begge' ? v : 'jonas')}
         />
-        <DataPanel householdId={householdId} person={viewed} me={person} />
+        {viewed === 'begge' ? <BeggePanel householdId={householdId} me={person} /> : <DataPanel householdId={householdId} person={viewed} me={person} habits={vaner.state} />}
       </div>
     ),
   },
@@ -63,7 +63,7 @@ export function SundhedView(props: Props) {
   const route = parseSundhedPath(props.path);
   const requested: SundhedTab = available.includes(route.tab) ? route.tab : 'data';
   const [tab, setTab] = useState<SundhedTab>(requested);
-  const [viewed, setViewed] = useState<Person>(route.person ?? props.person);
+  const [viewed, setViewed] = useState<SundhedWho>(route.person ?? props.person);
   // The habits live here, not in the panel, so the header `+` and the edit button in the history can open the one sheet.
   const me = keyFromPerson(props.person);
   const habits = useHabits(props.householdId, me);
@@ -73,7 +73,7 @@ export function SundhedView(props: Props) {
   useEffect(() => setTab(requested), [requested]);
   useEffect(() => setViewed(route.person ?? props.person), [route.person, props.person]);
 
-  const selectPerson = (p: Person) => {
+  const selectPerson = (p: SundhedWho) => {
     history.replaceState(null, '', sundhedHref(p));
     setViewed(p);
   };

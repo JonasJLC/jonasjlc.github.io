@@ -31,8 +31,8 @@ export function useHealthSyncOnOpen(householdId: string | null) {
 
 /**
  * One person's health for ideas 11, 12 and 15: the last `days` days (default 8: the 7-day trend + today), today's view,
- * the person's sources, what the owner hides from the caller, and a reload. Waits for the on-open sync before the first
- * load so it shows fresh numbers when there are any.
+ * the person's sources, what the owner hides from the caller, and a reload. Shows what is stored at once and loads again
+ * when the on-open sync is done: that sync can take a while when it also fetches history.
  */
 export function useHealth(householdId: string | null, person: Person, days = 8) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof loadHealth>> | null>(null);
@@ -55,6 +55,7 @@ export function useHealth(householdId: string | null, person: Person, days = 8) 
     if (!householdId) return;
     let live = true;
     setStatus('loading');
+    void reload();
     void syncOnOpen().then(() => { if (live) void reload(); });
     return () => { live = false; };
   }, [householdId, reload]);

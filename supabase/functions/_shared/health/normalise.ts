@@ -1,5 +1,6 @@
 // Pure checks shared by every adapter: values out of range become null, a goal of 0 gives no progress, and dates are
 // Copenhagen calendar days (design D53).
+import { compact } from './detail.ts';
 import type { HealthDay, SourceId } from './types.ts';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,10 +75,11 @@ export function day(source: SourceId, date: string, v: Values, at: Date): Health
     activity_goal_unit: g === null ? null : (v.activity_goal_unit ?? null),
     steps: count(v.steps),
     cycle_day: typeof v.cycle_day === 'number' && v.cycle_day >= 1 && v.cycle_day <= 60 ? Math.round(v.cycle_day) : null,
+    detail: v.detail ? (compact(v.detail) ?? null) : null,
     last_synced_at: at.toISOString(),
   };
 }
 
 /** True when the day carries at least one value. Empty days are not stored. */
 export const hasValues = (d: HealthDay) =>
-  d.sleep_score !== null || d.activity_progress !== null || d.activity_goal !== null || d.steps !== null || d.cycle_day !== null;
+  d.sleep_score !== null || d.activity_progress !== null || d.activity_goal !== null || d.steps !== null || d.cycle_day !== null || d.detail !== null;
