@@ -313,6 +313,7 @@ select pg_temp.try('health: authenticated cannot update health rows', '42501', $
 select pg_temp.try('health: tokens are not readable', '42501', $$select * from private.sp_integration_tokens$$);
 select pg_temp.try('health: token functions are service role only', '42501',
   $$select * from public.sp_health_token_get('00000000-0000-0000-0000-0000000000a1', 'a', 'oura')$$);
+select pg_temp.try('health: the cron secret check is service role only', '42501', $$select public.sp_cron_secret_ok('x')$$);
 select pg_temp.try('health: connections are written by functions only', '42501',
   $$insert into public.sp_health_connections (household_id, person, source) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'garmin')$$);
 select pg_temp.try('health: owner shares sleep', 'ok',

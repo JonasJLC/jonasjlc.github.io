@@ -1,7 +1,7 @@
 // Run: deno test --node-modules-dir=none --no-lock --allow-env supabase/functions
 import assert from 'node:assert/strict';
 import { HttpError } from '../http.ts';
-import { b64, decrypt, derivedKey, encrypt, pkce, randomBytes, sameSecret, seal, tokenKey, unseal } from './tokens.ts';
+import { b64, decrypt, derivedKey, encrypt, pkce, randomBytes, seal, tokenKey, unseal } from './tokens.ts';
 
 const secret = () => b64(randomBytes(32));
 const code = async (p: Promise<unknown>) => {
@@ -45,10 +45,4 @@ Deno.test('PKCE verifier is 43 url-safe characters and the challenge is its SHA-
   assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
   assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(verifier, challenge);
-});
-
-Deno.test('secrets compare equal only when equal, and never when empty', async () => {
-  assert.equal(await sameSecret('abc', 'abc'), true);
-  assert.equal(await sameSecret('abc', 'abd'), false);
-  assert.equal(await sameSecret('', ''), false);
 });

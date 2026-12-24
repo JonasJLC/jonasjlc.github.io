@@ -39,7 +39,7 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 - [x] Garmin Personal API has daily steps with a step goal and a sleep summary with an overall score (confirmed 23 Dec from Garmin's reference client, ADR-06 amendment).
 - [ ] Create a Garmin personal API key at https://connect.garmin.com/app/settings/personalApiToken with one-year expiry. Read the terms, and confirm that showing your data to Camilla is OK. Renew the key when Garmin's reminder arrives.
 - [ ] Create the Oura API application at https://cloud.ouraring.com/oauth/applications with redirect URI `https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-oauth`. Set `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` as Supabase function secrets.
-- [ ] Generate and set the function secrets `SP_TOKEN_KEY` (32 random bytes, base64), `SP_OAUTH_STATE_KEY` and `SP_CRON_SECRET`. Store `SP_CRON_SECRET` in Vault too, for the cron job.
+- [ ] Generate and set the function secrets `SP_TOKEN_KEY` (32 random bytes, base64) and `SP_OAUTH_STATE_KEY`. The cron secret is in Vault only.
 - [ ] Confirm Camilla's Oura membership is active, and that she agrees to share sleep, activity and steps (cycle stays off by default).
 - [ ] Turn on MFA for the Supabase dashboard account (Oura agreement §9(a)).
 - [ ] After plan 10 ships: on Camilla's phone, check that Strandparken's activity goal progress matches the Oura app's goal ring within a few percent.
@@ -172,21 +172,22 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 
 ## Plan 10: Health data (commits 8df2245, 626f440, 0f69f22, 4796d77; migration 20261124110156 applied; health-sync and health-oauth deployed)
 
-Nothing collects data until the secrets and the cron job exist. This overlaps with the plan 9 setup items above.
+Syncing needs the secrets; syncing without opening the app also needs the cron jobs. This overlaps with the plan 9 setup items above.
 
-- [ ] Set the function secrets. Generate them with `openssl rand -base64 32` (keys) and `openssl rand -hex 32` (cron): `supabase secrets set SP_TOKEN_KEY=… SP_OAUTH_STATE_KEY=… SP_CRON_SECRET=… OURA_CLIENT_ID=… OURA_CLIENT_SECRET=…`
+- [ ] Set the function secrets. Generate them with `openssl rand -base64 32`: `supabase secrets set SP_TOKEN_KEY=… SP_OAUTH_STATE_KEY=… OURA_CLIENT_ID=… OURA_CLIENT_SECRET=…`
 - [ ] Create the Oura app "Strandparken" at https://cloud.ouraring.com/oauth/applications with redirect URI `https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-oauth`.
-- [ ] After the secrets exist, create the sync cron job in the SQL editor (the SQL is also in `docs/strandparken-backlog.md`):
+- [x] Create the sync cron jobs in the SQL editor (done 24 Dec). The secret is made in Vault and never leaves the database:
   ```sql
-  select vault.create_secret('<the SP_CRON_SECRET value>', 'sp_cron_secret');
-  select cron.schedule('sp-health-sync', '30 5,6,17,18 * * *', $$
+  select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'sp_cron_secret');
+  select cron.schedule('sp-health-sync', '30 5,6,10,11,13,14,17,18 * * *', $$
     select net.http_post(
       url := 'https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-sync',
       headers := jsonb_build_object('Content-Type', 'application/json',
         'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'sp_cron_secret')),
-      body := '{"mode":"all","hours":[7,19]}'::jsonb,
+      body := '{"mode":"all","hours":[7,12,15,19]}'::jsonb,
       timeout_milliseconds := 60000)
   $$);
+  -- Then the same command again as 'sp-health-sync-late', '0 20,21 * * *', with "hours":[22].
   ```
 - [ ] Garmin: after the first sync, steps, step goal and sleep score for the last 7 days match Garmin Connect, and today's steps are there. One key covers every device on the Garmin account.
 - [ ] Run the Deno tests: `deno test --node-modules-dir=none --no-lock --allow-env supabase/functions`.

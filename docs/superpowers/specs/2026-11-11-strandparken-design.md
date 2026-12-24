@@ -260,7 +260,7 @@ Every function verifies the caller's JWT and household membership, validates its
 | `calendar-oauth` | User | Handles the Google authorisation code flow for the calendar scope and stores the refresh token. |
 | `calendar-write` | Madplan change | Creates, updates and deletes events in the Madplan calendar. Failed writes are queued and retried. |
 | `health-oauth` | User | Oura authorisation code flow with PKCE (start and callback), Garmin personal API key, disconnect (idea 10, ADR-06). |
-| `health-sync` | App open / pg_cron 07:30 and 19:30 | Pulls the last 8 days from every connected source (Oura, Garmin) into `sp_health_daily`; 30-minute throttle on app open. |
+| `health-sync` | App open / pg_cron 07:30, 12:30, 15:30, 19:30 and 22:00 | Pulls the last 8 days from every connected source (Oura, Garmin) into `sp_health_daily`; 30-minute throttle on app open. |
 
 ### 4.5 Security and privacy
 
