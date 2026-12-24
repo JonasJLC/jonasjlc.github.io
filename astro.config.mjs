@@ -3,13 +3,15 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
-// Development-only UI gallery for /strandparken. The page lives outside src/pages and is injected only for
-// `astro dev`, so a production build never contains it.
+// Development-only pages for /strandparken: the UI gallery and Sundhed with made-up numbers. They live outside src/pages and
+// are injected only for `astro dev`, so a production build never contains them.
 const strandparkenGallery = {
   name: 'strandparken-gallery',
   hooks: {
     'astro:config:setup': ({ command, injectRoute }) => {
-      if (command === 'dev') injectRoute({ pattern: '/strandparken/galleri', entrypoint: './src/dev/strandparken/gallery.astro' });
+      if (command !== 'dev') return;
+      injectRoute({ pattern: '/strandparken/galleri', entrypoint: './src/dev/strandparken/gallery.astro' });
+      injectRoute({ pattern: '/strandparken/sundhed-demo', entrypoint: './src/dev/strandparken/sundhed-demo.astro' });
     },
   },
 };

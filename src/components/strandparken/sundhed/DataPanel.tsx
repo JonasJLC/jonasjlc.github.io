@@ -1,14 +1,19 @@
 import { useMemo } from 'react';
+import type { HabitsState } from '../lib/habits/use-habits';
 import { copenhagenToday } from '../lib/health/model';
+import { habitLogs, hasData } from '../lib/health/overview';
 import { useHealth } from '../lib/health/use-health';
-import { freshness, sourceLine, todayTiles, trend, viewerCanSee } from '../lib/health/view';
-import { people, type Person } from '../lib/people';
+import { sourceLine, viewerCanSee } from '../lib/health/view';
+import { keyFromPerson, people, type Person } from '../lib/people';
 import { ConnectSheet } from '../settings/ConnectSheet';
 import { Button } from '../ui/button';
 import { Sheet, SheetTrigger } from '../ui/sheet';
-import { MetricTile, TileSkeleton } from './MetricTile';
+import { TileSkeleton } from './MetricTile';
+import { Overblik } from './overblik/Overblik';
 import { SharingSettings } from './SharingSettings';
-import { TrendBars } from './TrendBars';
+
+/** The normal range looks 60 days back, and the 90-day trend needs it for its first day too. */
+const DAYS = 180;
 
 type Props = {
   householdId: string | null;
@@ -16,32 +21,39 @@ type Props = {
   person: Person;
   /** The signed-in person. */
   me: Person;
+  /** The signed-in person's habits, for the patterns on their own page. */
+  habits: HabitsState;
 };
 
 const Note = ({ children }: { children: React.ReactNode }) => <p className="sp-body text-sp-muted">{children}</p>;
 
 /**
- * Sundhed › Data (idea 11): the source line, today's tiles, the 7-day trends for sleep and activity and, for the owner,
- * the sharing switches. Numbers only, no interpretation. The database already left out what the owner does not share.
+ * Sundhed › Overblik: the source line, the overview (ADR-10) and, for the owner, the sharing switches. The database already
+ * left out what the owner does not share.
  */
-export function DataPanel({ householdId, person, me }: Props) {
+export function DataPanel({ householdId, person, me, habits }: Props) {
   const isOwner = person === me;
   const name = people[person].name;
-  const { days, sources, hidden, status, reload } = useHealth(householdId, person);
+  const { days, sources, hidden, status, reload } = useHealth(householdId, person, DAYS);
   const today = copenhagenToday();
-
-  const model = useMemo(() => {
-    const fresh = freshness(days, today);
-    const hasCycle = days.some((d) => d.cycle_day != null);
-    return {
-      tiles: todayTiles(fresh.day, hidden, isOwner, hasCycle),
-      sleep: hidden.includes('sleep_score') ? null : trend(days, today, 'sleep_score'),
-      activity: hidden.includes('activity') ? null : trend(days, today, 'activity'),
-      hasAny: days.some((d) => [d.sleep_score, d.activity, d.steps, d.cycle_day].some((v) => v != null)),
-    };
-  }, [days, hidden, isOwner, today]);
+  const logs = useMemo(() => {
+    const key = keyFromPerson(me);
+    return isOwner && key && habits.status === 'ready' ? habitLogs(habits.habits, habits.completions, key) : [];
+  }, [isOwner, me, habits]);
 
   const line = sourceLine(sources);
+  // An Oura connection from before the new permissions keeps working, but brings no stress, workouts or blood oxygen.
+  const oura = isOwner && status === 'ready' && sources.some((s) => s.source === 'oura') && days.some(hasData);
+  const oldPermissions = oura && !days.some((d) => d.detail?.stress || d.detail?.training?.workouts || d.detail?.recovery?.spo2 !== undefined);
+
+  const connect = (label: string, variant: 'primary' | 'outline') => householdId && (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button type="button" variant={variant}>{label}</Button>
+      </SheetTrigger>
+      <ConnectSheet householdId={householdId} person={me} />
+    </Sheet>
+  );
 
   let body: React.ReactNode;
   if (!householdId || status === 'loading') {
@@ -55,28 +67,25 @@ export function DataPanel({ householdId, person, me }: Props) {
     );
   } else if (!viewerCanSee(hidden)) {
     body = <Note>{name} deler ikke sine tal med dig.</Note>;
-  } else if (sources.length === 0 && !model.hasAny) {
-    body = isOwner ? (
+  } else if (!days.some(hasData)) {
+    body = isOwner && sources.length === 0 ? (
       <div className="flex flex-col items-start gap-3">
         <Note>Forbind en enhed for at se dine tal her.</Note>
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button type="button">Forbind enhed</Button>
-          </SheetTrigger>
-          <ConnectSheet householdId={householdId} person={me} />
-        </Sheet>
+        {connect('Forbind enhed', 'primary')}
       </div>
     ) : (
-      <Note>{name} har ikke forbundet en enhed endnu.</Note>
+      <Note>{sources.length > 0 ? 'Der er ikke kommet tal endnu. De første kommer ved næste synkronisering.' : `${name} har ikke forbundet en enhed endnu.`}</Note>
     );
   } else {
     body = (
       <>
-        <div className="grid grid-cols-2 gap-sp-gap">
-          {model.tiles.map((t, i) => <MetricTile key={t.key} tile={t} wide={i === model.tiles.length - 1 && i % 2 === 0} />)}
-        </div>
-        {model.sleep && <TrendBars title="Søvn, 7 dage" trend={model.sleep} />}
-        {model.activity && <TrendBars title="Aktivitet, 7 dage" trend={model.activity} suffix="%" />}
+        {oldPermissions && (
+          <div className="flex flex-col items-start gap-2">
+            <Note>Oura kan også give stress, træning og iltmætning. Forbind ringen igen, og sig ja til det hele.</Note>
+            {connect('Forbind Oura igen', 'outline')}
+          </div>
+        )}
+        <Overblik key={person} days={days} today={today} hidden={hidden} isOwner={isOwner} name={name} habits={logs} />
       </>
     );
   }

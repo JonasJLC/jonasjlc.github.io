@@ -9,7 +9,11 @@ import { notify } from '../ui/toast';
 
 const labelFor = (metric: Metric, name: string) => {
   switch (metric) {
-    case 'sleep_score': return `Vis min søvn for ${name}`;
+    case 'sleep_score': return `Vis min søvnscore for ${name}`;
+    case 'sleep_detail': return `Vis mine søvnfaser og sengetider for ${name}`;
+    case 'recovery': return `Vis min restitution, puls og HRV for ${name}`;
+    case 'training': return `Vis min belastning og træning for ${name}`;
+    case 'stress': return `Vis min stress og energi for ${name}`;
     case 'activity': return `Vis min aktivitet for ${name}`;
     case 'steps': return `Vis mine skridt for ${name}`;
     case 'cycle_day': return `Vis min cyklus for ${name}`;

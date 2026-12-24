@@ -5,6 +5,8 @@ import {
   defaultSharing,
   errorText,
   formatSync,
+  METRICS,
+  metricLabels,
   missingDataHint,
   PROVIDERS,
   sourceNames,
@@ -309,7 +311,7 @@ export function ConnectSheet({ householdId, person }: { householdId: string; per
           <section aria-labelledby="sharing-title" className="flex flex-col gap-2">
             <h3 id="sharing-title" className="sp-title-group">Deling</h3>
             <p className="sp-small text-sp-muted">
-              Du deler: {(Object.keys(sharing.values) as Metric[]).filter((m) => sharing.values[m]).map((m) => ({ sleep_score: 'søvn', activity: 'aktivitet', steps: 'skridt', cycle_day: 'cyklus' })[m]).join(', ') || 'intet'}.
+              Du deler: {METRICS.filter((m) => sharing.values[m]).map((m) => metricLabels[m].toLowerCase().replace('hrv', 'HRV').replace('min ', '')).join(', ') || 'intet'}.
             </p>
             <Button variant="quiet" className="self-start" disabled={busy} onClick={() => setStep({ kind: 'sharing' })}>
               Skift hvad {otherName} kan se

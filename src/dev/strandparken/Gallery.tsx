@@ -18,7 +18,8 @@ import { HabitSheet } from '../../components/strandparken/sundhed/HabitSheet';
 import { WeekRings } from '../../components/strandparken/sundhed/WeekRings';
 import type { Completion, Habit } from '../../components/strandparken/lib/habits/model';
 import { MetricTile } from '../../components/strandparken/sundhed/MetricTile';
-import { TrendBars } from '../../components/strandparken/sundhed/TrendBars';
+import { trendMetric } from '../../components/strandparken/lib/health/overview';
+import { TrendChart } from '../../components/strandparken/sundhed/overblik/TrendChart';
 import { notify, Toaster } from '../../components/strandparken/ui/toast';
 import { placeholderFor, type PlaceholderIcon, type Tone } from '../../components/strandparken/lib/recipes/placeholder';
 
@@ -29,12 +30,7 @@ const placeholderSamples: [Tone, PlaceholderIcon][] = [
 
 const samplePhoto = '/ferie/avatars/camilla.jpg';
 
-const sampleTrend = {
-  average: 80,
-  entries: [78, 84, null, 76, 88, 71, 82].map((value, i) => ({
-    date: `2026-11-${18 + i}`, letter: 'OTFLSMT'[i], label: `Dag ${i + 1}`, value, isToday: i === 6,
-  })),
-};
+const sampleTrend = [72, 81, null, 77, 85, 79, 88].map((value, i) => ({ date: `2026-12-${18 + i}`, value }));
 
 const sampleHabit = (h: Partial<Habit> & Pick<Habit, 'id' | 'title'>): Habit => ({
   owner: 'b', tracking: 'manual', frequency: { kind: 'daily' }, rule: null, color: 'sage', icon: null, reminderTime: null,
@@ -199,7 +195,7 @@ export default function Gallery() {
         </Row>
         <Row label="Trend: syv dage, en dag mangler">
           <div className="w-full">
-            <TrendBars title="Søvn, 7 dage" trend={sampleTrend} />
+            <TrendChart points={sampleTrend} metric={trendMetric('sleep_score')} />
           </div>
         </Row>
       </Section>

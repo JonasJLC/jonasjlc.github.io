@@ -24,8 +24,8 @@ type PanelProps = Props & { viewed: Person; onPerson: (p: Person) => void; vaner
  */
 const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps) => ReactNode; headerAction?: (p: { onNew: () => void }) => ReactNode }>> = {
   data: {
-    label: 'Data',
-    panel: ({ householdId, person, viewed, onPerson }) => (
+    label: 'Overblik',
+    panel: ({ householdId, person, viewed, onPerson, vaner }) => (
       <div className="flex flex-col gap-sp-gap">
         <SegmentedControl
           aria-label="Person"
@@ -33,7 +33,7 @@ const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps)
           value={viewed}
           onValueChange={(v) => onPerson(v === 'camilla' ? 'camilla' : 'jonas')}
         />
-        <DataPanel householdId={householdId} person={viewed} me={person} />
+        <DataPanel householdId={householdId} person={viewed} me={person} habits={vaner.state} />
       </div>
     ),
   },

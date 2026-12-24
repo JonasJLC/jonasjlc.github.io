@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sundhedHref, parseSundhedPath } from '../src/components/strandparken/lib/routes.ts';
-import type { DayView, SourceStatus } from '../src/components/strandparken/lib/health/model.ts';
-import { barHeight, dayCard, formatSteps, freshness, sourceLine, todayTiles, trend, viewerCanSee } from '../src/components/strandparken/lib/health/view.ts';
+import { METRICS, type DayView, type SourceStatus } from '../src/components/strandparken/lib/health/model.ts';
+import { barHeight, dayCard, formatSteps, freshness, sourceLine, todayTiles, viewerCanSee } from '../src/components/strandparken/lib/health/view.ts';
 
 const day = (date: string, extra: Partial<DayView> = {}): DayView => ({ date, sources: {}, ...extra });
 const TODAY = '2026-11-24'; // a Tuesday
@@ -63,26 +63,6 @@ test('freshness never shows yesterday as today', () => {
   assert.equal(freshness([day('2026-11-23', { steps: 5 }), day(TODAY, { steps: null })], TODAY).stale, true);
 });
 
-test('trend: seven days ending today, average over values only', () => {
-  const days = [day('2026-11-18', { sleep_score: 70 }), day('2026-11-20', { sleep_score: 81 }), day(TODAY, { sleep_score: 90 })];
-  const t = trend(days, TODAY, 'sleep_score')!;
-  assert.equal(t.entries.length, 7);
-  assert.equal(t.entries[0].date, '2026-11-18');
-  assert.equal(t.entries[6].date, TODAY);
-  assert.equal(t.entries[6].isToday, true);
-  assert.deepEqual(t.entries.map((e) => e.letter), ['O', 'T', 'F', 'L', 'S', 'M', 'T']);
-  assert.equal(t.entries[1].value, null);
-  assert.equal(t.entries[2].label, 'Fredag');
-  assert.equal(t.average, 80);
-});
-
-test('trend: activity is percent of goal; all null gives null', () => {
-  const days = [day(TODAY, { activity: { progress: 0.456, goal: null, unit: null } })];
-  assert.equal(trend(days, TODAY, 'activity')!.entries[6].value, 46);
-  assert.equal(trend([day(TODAY, { sleep_score: null })], TODAY, 'sleep_score'), null);
-  assert.equal(trend([day(TODAY)], TODAY, 'sleep_score'), null);
-});
-
 test('barHeight caps at 100', () => {
   assert.equal(barHeight(50), 50);
   assert.equal(barHeight(134), 100);
@@ -100,7 +80,8 @@ test('sourceLine', () => {
 test('viewerCanSee is false only when every metric is hidden', () => {
   assert.equal(viewerCanSee([]), true);
   assert.equal(viewerCanSee(['cycle_day']), true);
-  assert.equal(viewerCanSee(['sleep_score', 'activity', 'steps', 'cycle_day']), false);
+  assert.equal(viewerCanSee(['sleep_score', 'activity', 'steps', 'cycle_day']), true, 'restitution is still shared');
+  assert.equal(viewerCanSee([...METRICS]), false);
 });
 
 const NOW = new Date('2026-11-24T19:50:00+01:00');
