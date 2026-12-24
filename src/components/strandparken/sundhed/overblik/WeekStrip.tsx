@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { bandText } from '../../lib/health/insights';
 import { dateLabel } from '../../lib/health/overview';
-import { recovery, shiftDate, type Band, type History } from '../../lib/health/scores';
+import { recovery, shiftDate, strain, type Band, type History } from '../../lib/health/scores';
 import { cn } from '../../lib/utils';
 
 const SHOWN = 56;
 const letters = ['S', 'M', 'T', 'O', 'T', 'F', 'L'];
-const arc: Record<Band | 'sleep', string> = { high: 'stroke-sp-viz-high', mid: 'stroke-sp-viz-mid', low: 'stroke-sp-viz-low', sleep: 'stroke-sp-viz-sleep' };
+const arc: Record<Band | 'sleep' | 'strain', string> = { high: 'stroke-sp-viz-high', mid: 'stroke-sp-viz-mid', low: 'stroke-sp-viz-low', sleep: 'stroke-sp-viz-sleep', strain: 'stroke-sp-viz-strain' };
 const R = 17;
 const LENGTH = 2 * Math.PI * R;
 
 /**
  * The last eight weeks as a row of small rings to swipe through and tap: each shows that day's restitution, or the sleep score
- * when restitution is not there. One tab stop; the arrow keys move a day at a time.
+ * when restitution is not there, or belastning when the night was not measured. One tab stop; the arrow keys move a day at a time.
  */
 export function WeekStrip({ history, date, today, onPick }: { history: History; date: string; today: string; onPick: (date: string) => void }) {
   const days = useMemo(() => {
@@ -20,7 +20,8 @@ export function WeekStrip({ history, date, today, onPick }: { history: History; 
     return Array.from({ length: SHOWN }, (_, i) => shiftDate(today, i - SHOWN + 1)).filter((d) => d >= first || d > shiftDate(today, -7)).map((d) => {
       const rec = recovery(history, d);
       const sleep = history.get(d)?.sleep_score ?? null;
-      return { date: d, score: rec?.score ?? sleep, colour: arc[rec?.band ?? 'sleep'], text: rec ? `restitution ${rec.score}, ${bandText[rec.band].toLowerCase()}` : sleep !== null ? `søvn ${sleep}` : 'ingen data', gone: d < first };
+      const effort = strain(history, d)?.score ?? null;
+      return { date: d, score: rec?.score ?? sleep ?? effort, colour: arc[rec?.band ?? (sleep !== null ? 'sleep' : 'strain')], text: rec ? `restitution ${rec.score}, ${bandText[rec.band].toLowerCase()}` : sleep !== null ? `søvn ${sleep}` : effort !== null ? `belastning ${effort}` : 'ingen data', gone: d < first };
     });
   }, [history, today]);
   const row = useRef<HTMLDivElement>(null);

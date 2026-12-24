@@ -6,7 +6,7 @@ import type { DayView } from '../src/components/strandparken/lib/health/model.ts
 import { axis, dayLabel, habitLogs, missingRecovery, smoothPath, openingDay, rolling, stageRuns, weekdayLabel } from '../src/components/strandparken/lib/health/overview.ts';
 import { patterns } from '../src/components/strandparken/lib/health/patterns.ts';
 import {
-  activeWeek, bandOf, baseline, bodySigns, hrvWeek, pointsFor, regularity, regularText, clockMinutes, formatClock, formatMinutes, historyOf, load, readSignal, recovery, shiftDate, sleepPlan, strain, strainScore, strainTarget,
+  activeWeek, bandOf, baseline, bodySigns, hrvWeek, pointsFor, nightMeasured, regularity, regularText, clockMinutes, formatClock, formatMinutes, historyOf, load, readSignal, recovery, shiftDate, sleepPlan, strain, strainScore, strainTarget,
 } from '../src/components/strandparken/lib/health/scores.ts';
 import { cycleHalf, cycleLength } from '../src/components/strandparken/lib/health/cycle.ts';
 import { movePlan } from '../src/components/strandparken/lib/health/plan.ts';
@@ -280,7 +280,7 @@ test('together: one sentence that fits both, and advice for tonight only on the 
 
 test('an empty ring says whether the numbers are on their way or the night was not measured', () => {
   assert.match(missingRecovery([day(0)].map((d) => ({ ...d, detail: null }))), /ikke hentet endnu/);
-  assert.match(missingRecovery([day(0, { training: { moderate: 10 } })]), /om natten/);
+  assert.match(missingRecovery([day(0, { training: { moderate: 10 } })]), /registrerer din søvn/);
 });
 
 test('syncProblem names the source and what to do', () => {
@@ -288,4 +288,13 @@ test('syncProblem names the source and what to do', () => {
   assert.equal(syncProblem(s(null)), null);
   assert.match(syncProblem(s('upstream'))!, /^Garmin svarede ikke/);
   assert.match(syncProblem(s('reconnect'))!, /forbindes igen/);
+});
+
+test('a resting pulse from days without a measured night gives no score and is no part of the normal', () => {
+  const awake = (i: number) => day(i, { recovery: { rhr: 55 }, training: { moderate: 20 } });
+  const h = historyOf([...Array.from({ length: 40 }, (_, i) => awake(i + 1)), day(0, { recovery: { hrv: 60, rhr: 45, battery_wake: 70 } }, { sleep_score: 90 })]);
+  assert.equal(nightMeasured(h.get(shiftDate(TODAY, -1))), false);
+  assert.equal(recovery(h, shiftDate(TODAY, -1)), null);
+  assert.equal(readSignal(h, TODAY, 'rhr')!.status, 'calibrating');
+  assert.deepEqual(recovery(h, TODAY), { score: 70, band: 'high', parts: [], provisional: 'battery' });
 });
