@@ -102,7 +102,8 @@ withdraws the Personal API.
   save/disconnect) and `health-sync`. No `health-ingest`.
 - Extensions: `pg_cron` and `pg_net` are available on the project but **not installed** (checked with `list_extensions`
   on 2026-11-24). Enable both in the migration. `supabase_vault` is installed; keep the cron secret there.
-- Schedule `health-sync` mode `all` at 07:30 and 19:30 Copenhagen time for both `oura` and `garmin`.
+- Schedule `health-sync` mode `all` at 07:30, 12:30, 15:30, 19:30 and 22:00 Copenhagen time for both `oura` and `garmin`
+  (07:30 and 19:30 until 2026-12-24).
 - Function secrets: `SP_TOKEN_KEY` (32 random bytes, base64), `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`,
   `SP_OAUTH_STATE_KEY` (HMAC key for `state`), `SP_CRON_SECRET` (also stored in Vault for the cron job).
   No Garmin secret: the key is per person and stored encrypted.
@@ -124,7 +125,7 @@ withdraws the Personal API.
 
 Sources: Garmin's own reference client, https://github.com/garmin/connect-personal-api-python (token handling, paths,
 parameters), and the API's OpenAPI schema as published in the types of the npm package
-`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Not yet run against a real key.
+`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Runs with a real key since 2026-12-23.
 
 | Need | Request (host `personal.connectapi.garmin.com`) | Fields |
 |---|---|---|

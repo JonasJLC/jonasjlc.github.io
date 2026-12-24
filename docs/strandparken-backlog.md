@@ -10,23 +10,11 @@ Things found or deferred while building, outside the delivery plan in the design
 - **Try `meal-suggest` (2.2):** `Foreslå ret` on an empty day with a few recipes saved. It had never been called in production as of 24 Nov; the structured-output schema (an enum of candidate ids) has only run against test doubles. Neither person has filled in a profile (dislikes, preferences) yet.
 - **Try Madplan drag and drop on both phones (idea 3):** long press vs. tap vs. scroll, swap, edge auto-scroll, switching week over ‹ ›, undo. The iOS haptic on lift (`lib/haptics.ts`, the iOS 18 `<input switch>` technique) is unverified: keep it only if it fires reliably on both iPhones with no focus or scroll side effects; otherwise remove the iOS branch and record "Haptic on iOS is best effort: not possible in a PWA" under known gaps.
 - **Set a spend limit in the Anthropic console** as the backstop that ADR-07 recommends.
-- **Turn on health data (idea 10).** Functions and tables are live, but nothing runs until the secrets are set (`SP_TOKEN_KEY`, `SP_OAUTH_STATE_KEY`, `SP_CRON_SECRET`, `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`) and the `sp-health-sync` cron job is created with the cron secret in Vault (SQL below). Then: Camilla connects Oura, Jonas pastes his Garmin key, and both confirm sharing. Garmin alone needs only `SP_TOKEN_KEY`; the cron secret adds the morning and evening sync. The job runs at :30 past 05, 06, 17 and 18 UTC and the function acts only when it is 07 or 19 in Copenhagen, so it syncs at 07:30 and 19:30 all year:
-
-  ```sql
-  select vault.create_secret('<the SP_CRON_SECRET value>', 'sp_cron_secret');
-  select cron.schedule('sp-health-sync', '30 5,6,17,18 * * *', $$
-    select net.http_post(
-      url := 'https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-sync',
-      headers := jsonb_build_object('Content-Type', 'application/json',
-        'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'sp_cron_secret')),
-      body := '{"mode":"all","hours":[7,19]}'::jsonb,
-      timeout_milliseconds := 60000)
-  $$);
-  ```
 - **Try the app on both phones** (sign-in, tick sync, review sheets). As of 24 Nov all 16 shopping rows were written by one person, so live sync between two phones has not been seen yet.
 
 ## Done
 
+- **Health data is on (24 Dec).** Oura and Garmin are connected and sync without errors. The secrets are set, and `pg_cron` runs `sp-health-sync` and `sp-health-sync-late` for both sources at 07:30, 12:30, 15:30, 19:30 and 22:00 Copenhagen time all year (SQL in `strandparken-manual-checks.md`, plan 10). Each job fires at both possible UTC hours and the function acts only in the right Copenhagen hour.
 - **To-do under Lister (idea 5, 24 Nov).** `sp_todos` migration applied (`20261124101356`), `strandparken_policies.sql` 75/75 against production (rolled back), `feature-chat` prompt updated and redeployed.
 - **Forslag in Strandparken (24 Nov).** `feature_requests.app` migration applied (`20261124093354`), `feature-chat` and `create-issue` serve both apps, UI at `#hjem/forslag`. `supabase/tests/feature_requests_app.sql` 15/15 against production (rolled back, no rows left).
 - **Migration history repaired (24 Nov).** Production had recorded the migrations under the versions the dashboard tool gave them, and `claim_only_verified_emails` was applied but never recorded. Each recorded migration was compared with its file (identical apart from comments). The files were then renamed to the production versions, and the missing history row was added. `supabase db push` now sees nothing to apply. `apply_migration` (dashboard or MCP) gives a migration its own version: rename the file to that version afterwards, or apply new migrations with `supabase db push` instead.
@@ -62,7 +50,7 @@ Things found or deferred while building, outside the delivery plan in the design
 - **Calendar deep links (Idé 7).** On a non-iOS phone the card always opens Google Calendar's web day view, also for Outlook and iCloud calendars.
 - **Calendar refresh runs on request (Idé 7).** The `calendar` function fetches a feed when the card asks and the 15-minute cache has run out; there is no scheduled refresh. If a real feed turns out too slow to parse inside a request, move the refresh to a `pg_cron` job and let `events` read only the cache.
 - **Husholdning and Økonomi links** are not placed on Hjem until those pages exist (roadmap Q7).
-- **Garmin not yet run with a real key (idea 10).** The paths and fields are confirmed from Garmin's reference client (ADR-06, amendment 23 Dec), but no real sync has run. After the first one, compare steps, step goal and sleep score with Garmin Connect. `garmin_endpoint` or `garmin_shape` in `sp_health_connections.last_error` means Garmin changed the API: adjust `garmin.ts`.
+- **Garmin values not yet compared with Garmin Connect (idea 10).** Real syncs run and give steps, step goal and sleep score. Still to do: compare steps, step goal and sleep score with Garmin Connect. `garmin_endpoint` or `garmin_shape` in `sp_health_connections.last_error` means Garmin changed the API: adjust `garmin.ts`.
 - **Health deferred (idea 10).** No Oura webhooks (cron plus app open only); no HealthKit/Shortcuts bridge (`health-ingest` dropped, ADR-06); the Oura activity goal uses `active_calories / target_calories` and has not been compared with the Oura app's ring yet. A refresh that fails after taking the lease holds it for 30 s.
 - **Habit reminders (idea 15, roadmap Q5).** The reminder time is stored and shown only. Delivering a notification needs Web Push (an installed PWA on iPhone, a service worker, VAPID keys and a scheduled sender) and is a separate plan if Jonas wants it.
 - **The other person's personal habits (main spec §2.1).** Vaner shows only your own and Fælles habits; a toggle for the other person's is not built.
