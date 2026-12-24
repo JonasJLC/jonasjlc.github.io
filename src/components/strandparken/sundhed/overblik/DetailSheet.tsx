@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react';
-import { bandText, formatSignal, partText, signalText } from '../../lib/health/insights';
-import { bandFor, clockText, dayLabel, seriesOf, trendMetric, type TrendKey } from '../../lib/health/overview';
+import { cycleHalf, cycleLength } from '../../lib/health/cycle';
+import { bandText, formatSignal, partText, recentWorkouts, signalText } from '../../lib/health/insights';
+import { bandFor, dayLabel, seriesOf, trendMetric, type TrendKey } from '../../lib/health/overview';
 import {
-  BASELINE_DAYS, BASELINE_MIN, bandOf, formatMinutes, readSignal, recovery, sleepPlan, strain, strainTarget, type History, type Recovery, type Signal,
+  activeWeek, BASELINE_DAYS, BASELINE_MIN, bandOf, formatMinutes, hrvWeek, lastDays, load, readSignal, recovery, sleepPlan, strain, strainTarget, type History, type Recovery, type Signal,
 } from '../../lib/health/scores';
-import { SheetContent, SheetHeader } from '../../ui/sheet';
 import { cn } from '../../lib/utils';
 import { bandColour, Facts, Section } from './parts';
-import type { SheetKey } from './ScoreRings';
-import { debtText, Stages } from './SleepCard';
+import { Drawer } from './Drawer';
+import { EnergyCard } from './EnergyCard';
+import type { SheetKey } from './Hero';
+import { SleepCard } from './SleepCard';
+import { TrainingCard } from './TrainingCard';
 import { TrendChart } from './TrendChart';
+import { statusText } from './Vitals';
 
 export type Opened = SheetKey | Signal;
 
@@ -20,6 +24,13 @@ function Trend({ h, date, of, title }: { h: History; date: string; of: TrendKey;
   const points = seriesOf(h, date, 30, metric);
   if (points.filter((p) => p.value !== null).length < 2) return null;
   return <Section title={title ?? '30 dage'}><TrendChart points={points} metric={metric} band={bandFor(h, date, metric)} /></Section>;
+}
+
+function Trend90({ h, date, of }: { h: History; date: string; of: TrendKey }) {
+  const metric = trendMetric(of);
+  const points = seriesOf(h, date, 90, metric);
+  if (points.filter((p) => p.value !== null).length < 2) return null;
+  return <Section title={`${metric.label}, 90 dage`}><TrendChart points={points} metric={metric} /></Section>;
 }
 
 function PartBars({ h, date, rec }: { h: History; date: string; rec: Recovery }) {
@@ -47,6 +58,7 @@ function PartBars({ h, date, rec }: { h: History; date: string; rec: Recovery })
 function RecoveryBody({ h, date }: { h: History; date: string }) {
   const rec = recovery(h, date);
   const r = h.get(date)?.detail?.recovery;
+  const phase = readSignal(h, date, 'hrv')?.base?.sameHalf;
   const facts = [
     ...(r?.battery_wake !== undefined ? [{ label: 'Body Battery ved opvågning', value: r.battery_wake }] : []),
     ...(r?.readiness !== undefined ? [{ label: 'Readiness fra Oura', value: r.readiness }] : []),
@@ -63,7 +75,7 @@ function RecoveryBody({ h, date }: { h: History; date: string }) {
       <Trend h={h} date={date} of="recovery" />
       <Section title="Sådan bliver den til">
         <Text>
-          HRV, hvilepuls og søvn bliver holdt op mod dine egne seneste {BASELINE_DAYS} dage, ikke mod andre. En helt almindelig nat giver omkring 60.
+          HRV, hvilepuls og søvn bliver holdt op mod dine egne seneste {BASELINE_DAYS} dage, ikke mod andre. En helt almindelig nat giver omkring 60.{phase ? ' Fordi din cyklus er kendt, er dit normale det fra samme halvdel af den. ' : ' '}
           Fra 67 er den høj, under 34 er den lav. Vejrtrækning og temperatur tæller kun med, når de ligger tydeligt over dit normale.
         </Text>
         <Facts items={facts} />
@@ -72,26 +84,23 @@ function RecoveryBody({ h, date }: { h: History; date: string }) {
   );
 }
 
-function SleepBody({ h, date }: { h: History; date: string }) {
+function SleepBody({ h, date, live }: { h: History; date: string; live: boolean }) {
   const day = h.get(date);
   const s = day?.detail?.sleep_detail;
   const plan = s ? sleepPlan(h, date) : null;
-  const from = clockText(s?.start);
-  const to = clockText(s?.end);
   const facts = [
-    ...(from && to ? [{ label: 'Tidsrum', value: `${from}–${to}` }] : []),
-    ...(plan ? [{ label: 'Behov', value: formatMinutes(s?.need ?? plan.need) }, { label: 'Søvngæld, 7 nætter', value: debtText(plan) }] : []),
+    ...(day?.sleep_score != null ? [{ label: 'Søvnscore', value: day.sleep_score }] : []),
     ...(s?.latency !== undefined ? [{ label: 'Tid om at falde i søvn', value: formatMinutes(s.latency) }] : []),
     ...(s?.efficiency !== undefined ? [{ label: 'Effektivitet', value: `${s.efficiency} %` }] : []),
     ...(s?.nap ? [{ label: 'Lur', value: formatMinutes(s.nap) }] : []),
   ];
   return (
     <>
-      {s?.asleep !== undefined && <Section title={formatMinutes(s.asleep)} aside={day?.sleep_score == null ? undefined : `Søvnscore ${day.sleep_score}`}><Stages night={s} /><Facts items={facts} /></Section>}
+      {s?.asleep !== undefined ? <SleepCard night={s} plan={plan} live={live} more={facts} /> : day?.sleep_score == null && <Text>Der er ingen målinger fra natten.</Text>}
       <Trend h={h} date={date} of="sleep_score" title="Søvnscore, 30 dage" />
       <Trend h={h} date={date} of="asleep" title="Søvnlængde, 30 dage" />
       <Section title="Sådan bliver den til">
-        <Text>Søvnscoren kommer fra uret eller ringen. Søvngælden er det, du mangler i forhold til dit behov, lagt sammen over de seneste 7 nætter. Sengetiden er regnet baglæns fra det tidspunkt, du plejer at vågne på.</Text>
+        <Text>Søvnscoren kommer fra uret eller ringen. Søvngælden er det, du mangler i forhold til dit behov, lagt sammen over de seneste 7 nætter. Sengetiden er regnet baglæns fra det tidspunkt, du plejer at vågne på. Regelmæssighed er, hvor ens dine senge- og ståtider er over 14 dage: 100 er de samme tider hver nat.</Text>
       </Section>
     </>
   );
@@ -131,30 +140,83 @@ const about: Record<Signal, string> = {
   temp: 'Hudens temperatur i forhold til dit eget gennemsnit. Den stiger ved feber, i varme rum og i anden halvdel af en menstruationscyklus.',
 };
 
-const titles: Record<SheetKey, string> = { recovery: 'Restitution', sleep: 'Søvn', strain: 'Belastning' };
+const titles: Record<SheetKey, string> = {
+  recovery: 'Restitution', sleep: 'Søvn', strain: 'Belastning', energy: 'Energi og stress', training: 'Træning', fitness: 'Kondition', activity: 'Skridt og aktivitet', cycle: 'Cyklus',
+};
 const isSignal = (k: Opened): k is Signal => k in signalText;
 
-/** How one number came to be: its parts, its last month and the rule behind it. */
-export function DetailSheet({ of, history, date, today, returnTo }: { of: Opened; history: History; date: string; today: string; returnTo: () => HTMLElement | null }) {
-  const reading = isSignal(of) ? readSignal(history, date, of) : null;
+function SignalBody({ h, date, of }: { h: History; date: string; of: Signal }) {
+  const r = readSignal(h, date, of);
+  const week = of === 'hrv' ? hrvWeek(h, date) : null;
   return (
-    <SheetContent onCloseAutoFocus={(e) => { e.preventDefault(); returnTo()?.focus(); }}>
-      <SheetHeader title={isSignal(of) ? signalText[of].label : titles[of]} eyebrow={dayLabel(date, today)} />
-      <div className="flex flex-col gap-sp-gap">
-        {of === 'recovery' && <RecoveryBody h={history} date={date} />}
-        {of === 'sleep' && <SleepBody h={history} date={date} />}
-        {of === 'strain' && <StrainBody h={history} date={date} />}
-        {isSignal(of) && (
-          <>
-            {reading && (
-              <Section title={`${formatSignal(of, reading.value)} ${signalText[of].unit}`} aside={reading.base ? { normal: 'Normal', high: 'Over dit normale', low: 'Under dit normale', calibrating: '' }[reading.status] : `${Math.min(reading.n + 1, BASELINE_MIN)} af ${BASELINE_MIN} nætter`}>
-                <Text>{about[of]}</Text>
-              </Section>
-            )}
-            <Trend h={history} date={date} of={of} />
-          </>
-        )}
-      </div>
-    </SheetContent>
+    <>
+      {r && (
+        <Section title={`${formatSignal(of, r.value)} ${signalText[of].unit}`} aside={statusText(r)}>
+          <Text>{about[of]}</Text>
+          {r.base?.sameHalf && <Text>Tallet bliver holdt op mod nætter fra samme halvdel af din cyklus, fordi det flytter sig af sig selv hen over den.</Text>}
+          {week && <Facts items={[{ label: 'Snit, 7 nætter', value: `${Math.round(week.week)} ms` }, { label: 'Ugens normale', value: `${Math.round(week.low)}–${Math.round(week.high)} ms` }]} />}
+        </Section>
+      )}
+      <Trend h={h} date={date} of={of} />
+    </>
+  );
+}
+
+function CycleBody({ h, date }: { h: History; date: string }) {
+  const day = h.get(date)?.cycle_day;
+  const half = cycleHalf(h, date);
+  return (
+    <Section title={day == null ? 'Ingen data' : `Dag ${day} af cirka ${cycleLength(h)}`} aside={half === null ? undefined : half === 'first' ? 'Første halvdel' : 'Anden halvdel'}>
+      <Text>Efter ægløsning stiger hvilepuls og temperatur, og HRV falder. Det er helt normalt. Derfor bliver dine nætter holdt op mod nætter fra samme halvdel, så en almindelig uge ikke ligner dårlig restitution.</Text>
+      <Text>Halvdelen er regnet ud fra den første dag, du selv har skrevet ind, og må ikke bruges til prævention.</Text>
+    </Section>
+  );
+}
+
+function FitnessBody({ h, date }: { h: History; date: string }) {
+  const age = lastDays(h, date, 90).findLast((d) => d?.detail?.training?.fitness_age !== undefined)?.detail?.training?.fitness_age;
+  return (
+    <>
+      <Trend90 h={h} date={date} of="vo2max" />
+      <Trend90 h={h} date={date} of="rhr" />
+      <Section title="Det betyder den">
+        <Text>VO₂-max er, hvor meget ilt kroppen kan bruge under hårdt arbejde. Den flytter sig over uger, og intervaller og lange rolige ture løfter den mest. En faldende hvilepuls peger samme vej.</Text>
+        <Facts items={age === undefined ? [] : [{ label: 'Konditionsalder', value: `${age} år` }]} />
+      </Section>
+    </>
+  );
+}
+
+/** Everything behind one ring, tile or signal: the numbers, the last month and the rule that made it. */
+export function DetailSheet({ of, open, onClose, history: h, date, today, returnTo }: { of: Opened; open: boolean; onClose: () => void; history: History; date: string; today: string; returnTo: () => HTMLElement | null }) {
+  const detail = h.get(date)?.detail;
+  const live = date === today;
+  return (
+    <Drawer open={open} onClose={onClose} title={isSignal(of) ? signalText[of].label : titles[of]} note={dayLabel(date, today)} returnTo={returnTo}>
+      {isSignal(of) && <SignalBody h={h} date={date} of={of} />}
+      {of === 'recovery' && <RecoveryBody h={h} date={date} />}
+      {of === 'sleep' && <SleepBody h={h} date={date} live={live} />}
+      {of === 'strain' && <StrainBody h={h} date={date} />}
+      {of === 'energy' && (
+        <>
+          {detail?.stress && <EnergyCard stress={detail.stress} date={date} start={detail.sleep_detail?.start} wake={detail.sleep_detail?.end} workouts={detail.training?.workouts ?? []} />}
+          <Trend h={h} date={date} of="stress" title="Høj stress, 30 dage" />
+        </>
+      )}
+      {of === 'training' && (
+        <>
+          <TrainingCard week={seriesOf(h, date, 7, trendMetric('strain'))} load={load(h, date)} active={activeWeek(h, date)} workouts={recentWorkouts(h, date)} today={today} />
+          <Trend h={h} date={date} of="strain" title="Belastning, 30 dage" />
+        </>
+      )}
+      {of === 'activity' && (
+        <>
+          <Trend h={h} date={date} of="steps" title="Skridt, 30 dage" />
+          <Trend h={h} date={date} of="activity" title="Dagens mål, 30 dage" />
+        </>
+      )}
+      {of === 'fitness' && <FitnessBody h={h} date={date} />}
+      {of === 'cycle' && <CycleBody h={h} date={date} />}
+    </Drawer>
   );
 }

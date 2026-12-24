@@ -11,6 +11,7 @@ test('parseSundhedPath reads tab and person', () => {
   assert.deepEqual(parseSundhedPath([]), { tab: 'data', person: null });
   assert.deepEqual(parseSundhedPath(['data', 'camilla']), { tab: 'data', person: 'camilla' });
   assert.deepEqual(parseSundhedPath(['data', 'jonas']), { tab: 'data', person: 'jonas' });
+  assert.deepEqual(parseSundhedPath(['data', 'begge']), { tab: 'data', person: 'begge' });
   assert.deepEqual(parseSundhedPath(['data', 'x']), { tab: 'data', person: null });
   assert.deepEqual(parseSundhedPath(['vaner']), { tab: 'vaner', person: null });
   assert.deepEqual(parseSundhedPath(['ukendt']), { tab: 'data', person: null });

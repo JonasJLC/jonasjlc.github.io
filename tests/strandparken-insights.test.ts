@@ -3,11 +3,14 @@ import test from 'node:test';
 import { headline, insights, weekReport, workoutName, formatNumber } from '../src/components/strandparken/lib/health/insights.ts';
 import type { Detail } from '../src/components/strandparken/lib/health/detail.ts';
 import type { DayView } from '../src/components/strandparken/lib/health/model.ts';
-import { axis, dayLabel, habitLogs, linePath, openingDay, rolling, stageRuns, weekdayLabel } from '../src/components/strandparken/lib/health/overview.ts';
+import { axis, dayLabel, habitLogs, smoothPath, openingDay, rolling, stageRuns, weekdayLabel } from '../src/components/strandparken/lib/health/overview.ts';
 import { patterns } from '../src/components/strandparken/lib/health/patterns.ts';
 import {
-  bandOf, baseline, clockMinutes, formatClock, formatMinutes, historyOf, load, readSignal, recovery, shiftDate, sleepPlan, strain, strainScore, strainTarget,
+  activeWeek, bandOf, baseline, bodySigns, hrvWeek, pointsFor, regularity, regularText, clockMinutes, formatClock, formatMinutes, historyOf, load, readSignal, recovery, shiftDate, sleepPlan, strain, strainScore, strainTarget,
 } from '../src/components/strandparken/lib/health/scores.ts';
+import { cycleHalf, cycleLength } from '../src/components/strandparken/lib/health/cycle.ts';
+import { movePlan } from '../src/components/strandparken/lib/health/plan.ts';
+import { together } from '../src/components/strandparken/lib/health/together.ts';
 import { healthFixture } from '../src/dev/strandparken/health-fixture.ts';
 
 const TODAY = '2026-12-24';
@@ -22,7 +25,7 @@ test('baseline: needs 7 earlier nights, leaves today out, and never gets narrowe
   assert.equal(baseline(six, TODAY, 'hrv'), null);
   assert.equal(readSignal(six, TODAY, 'hrv')!.status, 'calibrating');
   const b = baseline(steady(7, () => ({ recovery: { hrv: 60 } }), { recovery: { hrv: 30 } }), TODAY, 'hrv')!;
-  assert.deepEqual([b.mean, b.low, b.high, b.n], [60, 56, 64, 7]);
+  assert.deepEqual([b.mean, b.low, b.high, b.n].map(Math.round), [60, 56, 64, 7]);
 });
 
 test('readSignal: only the costly direction is strained', () => {
@@ -96,7 +99,7 @@ test('insights: two signals off become one warning, first in the list', () => {
   const h = steady(20, () => ({ recovery: { hrv: 60, rhr: 50, resp: 14 } }), { recovery: { hrv: 45, rhr: 58, resp: 16 } });
   const all = insights(h, TODAY);
   assert.equal(all[0].id, 'signals-off');
-  assert.match(all[0].title, /^3 signaler/);
+  assert.match(all[0].title, /^Tydelige tegn/);
   assert.ok(!all.some((i) => i.id === 'hrv-low' || i.id === 'rhr-high'));
 });
 
@@ -177,8 +180,8 @@ test('chart geometry: round ticks, gaps in the line, a rolling mean that needs t
   assert.deepEqual(axis([430, 480], true, 60).ticks, [0, 300, 600]);
   assert.ok(axis([50, 50], false).max > axis([50, 50], false).min);
   const p = (value: number | null, i: number) => ({ date: shiftDate(TODAY, i), value });
-  assert.equal(linePath([1, null, 2].map(p), { min: 0, max: 2 }).match(/M/g)!.length, 2);
-  assert.equal(linePath([1, null, 2].map(p), { min: 0, max: 2 }, true).match(/M/g)!.length, 1);
+  assert.equal(smoothPath([1, null, 2].map(p), { min: 0, max: 2 }).match(/M/g)!.length, 2);
+  assert.equal(smoothPath([1, null, 2].map(p), { min: 0, max: 2 }, true).match(/M/g)!.length, 1);
   assert.deepEqual(rolling([1, 2, 3].map(p)).map((x) => x.value), [null, null, 2]);
 });
 
@@ -187,4 +190,89 @@ test('stageRuns joins equal steps and fills the night', () => {
   assert.deepEqual(runs.map((r) => r.stage), ['awake', 'light', 'deep', 'rem']);
   assert.ok(Math.abs(runs.reduce((a, r) => a + r.width, 0) - 100) < 1e-6);
   assert.deepEqual(stageRuns(undefined), []);
+});
+
+test('cycle: nights are held up against the same half, and only when the day is known', () => {
+  // Second half: lower HRV and higher pulse every time, which is ordinary for this person.
+  const cycle = (i: number) => ((((-i + 19) % 28) + 28) % 28) + 1;
+  const make = (known: boolean) => historyOf(Array.from({ length: 120 }, (_, i) => {
+    const late = cycle(i) > 14;
+    return day(i, { recovery: { hrv: wave(i, late ? 48 : 60, 1), rhr: wave(i, late ? 54 : 50, 1) } }, { sleep_score: 78, ...(known ? { cycle_day: cycle(i) } : {}) });
+  }));
+  const known = make(true);
+  assert.equal(cycleLength(known), 28);
+  assert.equal(cycleHalf(known, TODAY), 'second');
+  assert.equal(baseline(known, TODAY, 'hrv')!.sameHalf, true);
+  assert.equal(readSignal(known, TODAY, 'rhr')!.status, 'normal');
+  assert.ok(recovery(known, TODAY)!.score > recovery(make(false), TODAY)!.score + 10);
+  assert.equal(hrvWeek(known, TODAY), null);
+  assert.equal(cycleHalf(make(false), TODAY), null);
+  assert.equal(cycleHalf(historyOf([day(0, {}, { cycle_day: 60 })]), TODAY), null);
+});
+
+test('bodySigns: several small shifts the same way count, one alone does not', () => {
+  const at = (r: { hrv: number; rhr: number; resp: number }) => bodySigns(steady(20, () => ({ recovery: { hrv: 60, rhr: 50, resp: 14 } }), { recovery: r }), TODAY)!.level;
+  assert.equal(at({ hrv: 60, rhr: 50, resp: 14 }), 'none');
+  assert.equal(at({ hrv: 45, rhr: 50, resp: 14 }), 'none');
+  assert.equal(at({ hrv: 54, rhr: 52.6, resp: 14.4 }), 'minor');
+  assert.equal(at({ hrv: 45, rhr: 58, resp: 16 }), 'major');
+  assert.equal(at({ hrv: 80, rhr: 42, resp: 12 }), 'none');
+  assert.equal(bodySigns(steady(3, () => ({ recovery: { hrv: 60, rhr: 50, resp: 14 } }), { recovery: { hrv: 40, rhr: 60, resp: 16 } }), TODAY), null);
+});
+
+test('hrvWeek: the week moves against the last two months', () => {
+  const h = (week: number) => historyOf(Array.from({ length: 60 }, (_, i) => day(i, { recovery: { hrv: wave(i, i < 7 ? week : 60, 3) } })));
+  assert.deepEqual([45, 60, 80].map((w) => hrvWeek(h(w), TODAY)!.status), ['low', 'balanced', 'high']);
+  assert.equal(hrvWeek(historyOf([day(0, { recovery: { hrv: 60 } })]), TODAY), null);
+});
+
+test('regularity: the same times give 100, swinging times less, few nights nothing', () => {
+  const h = (n: number, late: (i: number) => number) => historyOf(Array.from({ length: n }, (_, i) => {
+    const at = (hour: number) => `${shiftDate(TODAY, -i)}T0${hour}:00`;
+    return day(i, { sleep_detail: { asleep: 420, start: at(late(i)), end: at(7 + late(i)) } });
+  }));
+  assert.equal(regularity(h(14, () => 0), TODAY), 100);
+  // Two hours apart every other night: 4 of 48 half hours differ at each end, 1 - 240/1440 of the day is alike.
+  assert.equal(regularity(h(14, (i) => (i % 2 ? 2 : 0)), TODAY), 67);
+  assert.equal(regularity(h(4, () => 0), TODAY), null);
+  assert.deepEqual([90, 80, 79].map(regularText), ['Meget stabil', 'Stabil', 'Svingende']);
+});
+
+test('activeWeek: hard minutes count twice, and it takes 4 measured days', () => {
+  const h = (n: number) => historyOf(Array.from({ length: n }, (_, i) => day(i, { training: { moderate: 10, vigorous: 5 } })));
+  assert.deepEqual([activeWeek(h(7), TODAY), activeWeek(h(4), TODAY), activeWeek(h(3), TODAY)], [140, 80, null]);
+});
+
+test('pointsFor is strainScore the other way', () => {
+  for (const p of [10, 40, 120]) assert.ok(Math.abs(pointsFor(strainScore(p)) - p) < 3);
+});
+
+test('movePlan: suggests the person’s own training on an open day, and rest on a poor one', () => {
+  const h = (hrv: number, moderate: number) => steady(28, (i) => ({
+    recovery: { hrv: 60, rhr: 50 }, training: i % 3 ? { moderate: 20, vigorous: 0, workouts: [] } : { moderate: 20, vigorous: 30, workouts: [{ type: 'running', min: 40 }] },
+  }), { recovery: { hrv, rhr: 50 }, training: { moderate, vigorous: 0 } });
+  const plan = (hrv: number, moderate: number) => { const x = h(hrv, moderate); return movePlan(x, TODAY, recovery(x, TODAY)); };
+  const open = plan(60, 0)!;
+  assert.equal(open.state, 'open');
+  assert.deepEqual(open.options.map((o) => o.label), ['Løb', 'Gåtur']);
+  assert.ok(open.options[0].minutes < open.options[1].minutes);
+  assert.ok(open.options.every((o) => o.minutes >= 10 && o.minutes <= 120));
+  assert.equal(plan(60, 300)!.state, 'over');
+  const poor = plan(30, 20)!;
+  assert.ok(poor.state !== 'open' || poor.options.every((o) => o.label === 'Gåtur'));
+  assert.equal(movePlan(h(60, 0), TODAY, null), null);
+});
+
+test('together: one sentence that fits both, and advice for tonight only on the day itself', () => {
+  const side = (person: 'jonas' | 'camilla', hrv: number, wake: string) => ({
+    person, date: TODAY,
+    history: steady(20, () => ({ recovery: { hrv: 60, rhr: 50 }, sleep_detail: { asleep: 450, start: `${TODAY}T00:00`, end: `${TODAY}T${wake}` } }), { recovery: { hrv, rhr: hrv < 50 ? 60 : 50 }, sleep_detail: { asleep: 450, start: `${TODAY}T00:00`, end: `${TODAY}T${wake}` } }),
+  });
+  const mixed = together(side('jonas', 40, '07:00'), side('camilla', 60, '07:00'), true);
+  assert.match(mixed[0], /^Camilla har mest overskud i dag, så Jonas/);
+  assert.match(mixed[1], /passer jer begge/);
+  assert.match(together(side('jonas', 40, '07:00'), side('camilla', 40, '07:00'), true)[0], /begge slidte/);
+  assert.match(together(side('jonas', 60, '08:30'), side('camilla', 60, '06:00'), true).at(-1)!, /^Camilla skal i seng først/);
+  assert.equal(together(side('jonas', 40, '07:00'), side('camilla', 60, '07:00'), false).length, 1);
+  assert.deepEqual(together({ person: 'jonas', date: TODAY, history: historyOf([]) }, side('camilla', 60, '07:00'), true), []);
 });

@@ -33,6 +33,8 @@ export function dayLabel(date: string, today: string): string {
   if (date === shiftDate(today, -1)) return 'I går';
   return capital(longDate.format(noon(date)));
 }
+/** "Mandag den 21. december", for a button that must say its date. */
+export const dateLabel = (date: string) => capital(longDate.format(noon(date)));
 const weekday = new Intl.DateTimeFormat('da-DK', { weekday: 'long', timeZone: 'UTC' });
 /** "I dag", "I går" or "Mandag", for something in the past week. */
 export const weekdayLabel = (date: string, today: string): string =>
@@ -120,16 +122,37 @@ export const yAt = (v: number, a: { min: number; max: number }) => 100 - ((v - a
 /** Percent from the left, in the middle of the point's own column, so bars and lines share an axis. */
 export const xAt = (i: number, n: number) => ((i + 0.5) / n) * 100;
 
-/** An SVG path in a 100 × 100 box. A missing day breaks the line, unless `bridge`. */
-export function linePath(points: readonly Point[], a: { min: number; max: number }, bridge = false): string {
-  let open = false;
-  return points.flatMap((p, i) => {
-    if (p.value === null) { open = open && bridge; return []; }
-    const at = `${xAt(i, points.length).toFixed(2)} ${yAt(p.value, a).toFixed(2)}`;
-    const cmd = open ? `L${at}` : `M${at}`;
-    open = true;
-    return [cmd];
-  }).join('');
+/**
+ * An SVG path in a 100 × 100 box. A missing day breaks the line, unless `bridge`. The curve (monotone cubic, Fritsch and
+ * Carlson) passes through every value and never swings past one, so it cannot show a high or low that was not measured.
+ */
+export function smoothPath(points: readonly Point[], a: { min: number; max: number }, bridge = false): string {
+  const runs: { x: number; y: number }[][] = [[]];
+  points.forEach((p, i) => {
+    if (p.value === null) { if (!bridge && runs.at(-1)!.length > 0) runs.push([]); return; }
+    runs.at(-1)!.push({ x: xAt(i, points.length), y: yAt(p.value, a) });
+  });
+  return runs.filter((r) => r.length > 0).map(curve).join('');
+}
+
+function curve(p: readonly { x: number; y: number }[]): string {
+  const f = (v: number) => v.toFixed(2);
+  const n = p.length;
+  let out = `M${f(p[0].x)} ${f(p[0].y)}`;
+  if (n === 1) return `${out}h0`;
+  const slope = p.slice(1).map((q, i) => (q.y - p[i].y) / (q.x - p[i].x));
+  const m = p.map((_, i) => (i === 0 ? slope[0] : i === n - 1 ? slope[n - 2] : slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2));
+  slope.forEach((s, i) => {
+    if (s === 0) { m[i] = 0; m[i + 1] = 0; return; }
+    const [u, v] = [m[i] / s, m[i + 1] / s];
+    const w = Math.hypot(u, v);
+    if (w > 3) { m[i] = (3 * u * s) / w; m[i + 1] = (3 * v * s) / w; }
+  });
+  for (let i = 0; i < n - 1; i++) {
+    const d = (p[i + 1].x - p[i].x) / 3;
+    out += `C${f(p[i].x + d)} ${f(p[i].y + m[i] * d)} ${f(p[i + 1].x - d)} ${f(p[i + 1].y - m[i + 1] * d)} ${f(p[i + 1].x)} ${f(p[i + 1].y)}`;
+  }
+  return out;
 }
 
 // --- Sleep stages ---------------------------------------------------------------------------------------------------------

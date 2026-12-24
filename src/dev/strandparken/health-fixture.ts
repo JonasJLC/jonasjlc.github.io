@@ -56,9 +56,11 @@ export function healthFixture(today: string, count = 120, source: 'garmin' | 'ou
     const awake = Math.round(22 + Math.abs(spread(18)));
     const deep = Math.round(asleep * (0.18 + spread(0.03)));
     const rem = Math.round(asleep * (0.22 + spread(0.03)));
-    const push = -tired * 9 + (relaxed ? 5 : 0) + (asleep - 425) / 12 + spread(5) + (count - i) / 40;
+    const cycle = source === 'oura' ? ((count - i + 4) % 28) + 1 : null;
+    const second = cycle !== null && cycle > 14;
+    const push = (second ? -6 : 0) - tired * 9 + (relaxed ? 5 : 0) + (asleep - 425) / 12 + spread(5) + (count - i) / 40;
     const hrv = Math.round(56 + push);
-    const rhr = Math.round(50 - push / 4 + spread(1.5) - (count - i) / 60);
+    const rhr = Math.round(50 - push / 4 + spread(1.5) - (count - i) / 60 + (second ? 1 : 0));
     const workout = [1, 3, 6].includes(dow) || (i < 6 && dow !== 5 && i > 0);
     const vigorous = workout ? Math.round(22 + r() * 26) : Math.round(r() * 3);
     const moderate = Math.round(12 + r() * 20 + (workout ? 12 : 0));
@@ -72,7 +74,7 @@ export function healthFixture(today: string, count = 120, source: 'garmin' | 'ou
       curve.push([m, Math.max(5, Math.round(level + spread(3)))]);
     }
     days.push({
-      date, sleep_score: sleepScore, steps, cycle_day: null, sources: { sleep_score: source, steps: source, activity: source },
+      date, sleep_score: sleepScore, steps, cycle_day: cycle, sources: { sleep_score: source, steps: source, activity: source },
       activity: { progress: Math.round((steps / 9000) * 100) / 100, goal: 9000, unit: 'steps' },
       detail: {
         sleep_detail: {
@@ -81,7 +83,7 @@ export function healthFixture(today: string, count = 120, source: 'garmin' | 'ou
         },
         recovery: {
           hrv, rhr, resp: Math.round((14.2 + spread(0.5) + (i === 9 ? 1.4 : 0)) * 10) / 10, spo2: Math.round(95.5 + spread(1)),
-          ...(source === 'garmin' ? { battery_wake: start } : { temp: Math.round(spread(0.3) * 10) / 10, readiness: 79 }),
+          ...(source === 'garmin' ? { battery_wake: start } : { temp: Math.round((spread(0.3) + (second ? 0.3 : -0.1)) * 10) / 10, readiness: 79 }),
         },
         stress: source === 'garmin'
           ? { avg: Math.round(31 + spread(8)), high: Math.round(48 + spread(30)), rest: Math.round(210 + spread(60)), battery: curve.at(-1)![1], battery_high: start, battery_low: 22, charged: 58, drained: 61, curve: i < 8 ? curve : undefined }

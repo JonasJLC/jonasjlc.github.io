@@ -1,6 +1,7 @@
 // Sundhed's own scores (ADR-10): restitution, belastning and sleep need, worked out from the stored days with fixed rules. No
 // AI, no network, no React. Every score compares a person with their own past, never with other people, and says how it was
 // made (`parts`), so the detail sheets can show the working.
+import { cycleHalf } from './cycle.ts';
 import type { DayView } from './model.ts';
 import { clamp, mean, median, sd } from './stats.ts';
 
@@ -37,24 +38,41 @@ export const SIGNALS: readonly Signal[] = ['hrv', 'rhr', 'resp', 'spo2', 'temp']
 
 export const signalOf = (d: DayView | undefined, s: Signal): number | null => d?.detail?.recovery?.[s] ?? null;
 
-/** The smallest spread that counts as normal, so a very steady person is not told off for one beat. */
-const MIN_SPREAD: Record<Signal, number> = { hrv: 4, rhr: 2, resp: 0.4, spo2: 0.8, temp: 0.25 };
+/** HRV is skewed: 10 ms matters more at 30 than at 90. It is compared on a log scale, as in the research on HRV-guided training. */
+const scale = (s: Signal, v: number) => (s === 'hrv' ? Math.log(v) : v);
+const unscale = (s: Signal, v: number) => (s === 'hrv' ? Math.exp(v) : v);
+/** The smallest spread that counts as normal, so a very steady person is not told off for one beat. HRV: 0.07 is about 7 %. */
+const MIN_SPREAD: Record<Signal, number> = { hrv: 0.07, rhr: 2, resp: 0.4, spo2: 0.8, temp: 0.25 };
 
 export interface Baseline {
   mean: number;
+  /** On the scale the signal is compared on: the logarithm for HRV. */
   sd: number;
   low: number;
   high: number;
   n: number;
+  /** Set when only nights from the same half of the cycle were used. */
+  sameHalf: boolean;
 }
 
-/** The person's normal range before `date` (that day is not part of its own normal). Null until there are enough days. */
+/** A cycle has few nights in each half, so those are gathered from further back. */
+const HALF_DAYS = 120;
+
+/**
+ * The person's normal range before `date` (that day is not part of its own normal). Null until there are enough days. With a
+ * known day of the cycle it is the normal for that half of it, so an ordinary second half does not look like a poor recovery.
+ */
 export function baseline(h: History, date: string, s: Signal): Baseline | null {
-  const xs = valuesOf(h, shiftDate(date, -1), BASELINE_DAYS, (d) => signalOf(d, s));
+  const before = shiftDate(date, -1);
+  const value = (d: DayView) => { const v = signalOf(d, s); return v === null || (s === 'hrv' && v <= 0) ? null : scale(s, v); };
+  const half = cycleHalf(h, date);
+  const same = half ? valuesOf(h, before, HALF_DAYS, (d) => (cycleHalf(h, d.date) === half ? value(d) : null)) : [];
+  const sameHalf = same.length >= BASELINE_MIN;
+  const xs = sameHalf ? same : valuesOf(h, before, BASELINE_DAYS, value);
   if (xs.length < BASELINE_MIN) return null;
   const m = mean(xs);
   const spread = Math.max(sd(xs), MIN_SPREAD[s]);
-  return { mean: m, sd: spread, low: m - spread, high: m + spread, n: xs.length };
+  return { mean: unscale(s, m), sd: spread, low: unscale(s, m - spread), high: unscale(s, m + spread), n: xs.length, sameHalf };
 }
 
 export const baselineCount = (h: History, date: string, s: Signal): number =>
@@ -80,13 +98,51 @@ export function readSignal(h: History, date: string, s: Signal): SignalReading |
   const base = baseline(h, date, s);
   const n = baselineCount(h, date, s);
   if (!base) return { signal: s, value, base, n, status: 'calibrating', z: 0, strained: false };
-  const z = (value - base.mean) / base.sd;
+  const z = (scale(s, value) - scale(s, base.mean)) / base.sd;
   const status: SignalStatus = z > 1 ? 'high' : z < -1 ? 'low' : 'normal';
   const strained = s === 'hrv' || s === 'spo2' ? status === 'low' : status === 'high';
   return { signal: s, value, base, n, status, z, strained };
 }
 
 export const readSignals = (h: History, date: string): SignalReading[] => SIGNALS.flatMap((s) => readSignal(h, date, s) ?? []);
+
+/** How much each signal says when it is off: warmth and breathing barely move without a reason, blood oxygen is noisy. */
+const SIGN_WEIGHT: Record<Signal, number> = { temp: 1.2, resp: 1.2, rhr: 1, hrv: 1, spo2: 0.5 };
+
+export interface BodySigns {
+  level: 'none' | 'minor' | 'major';
+  /** The signals that pull, the clearest first. */
+  from: SignalReading[];
+}
+
+/**
+ * Signs that the body is under pressure, from all the night's signals together: several small shifts the same way say more than
+ * one large one, also when each is still inside its normal range. Needs three signals with a normal. It says that something
+ * has moved, never why.
+ */
+export function bodySigns(h: History, date: string): BodySigns | null {
+  const ready = readSignals(h, date).filter((r) => r.base);
+  if (ready.length < 3) return null;
+  const pull = (r: SignalReading) => Math.min(3, Math.max(0, (r.signal === 'hrv' || r.signal === 'spo2' ? -r.z : r.z) - 0.4)) * SIGN_WEIGHT[r.signal];
+  const from = ready.filter((r) => pull(r) >= 0.3).sort((a, b) => pull(b) - pull(a));
+  const total = from.reduce((a, r) => a + pull(r), 0);
+  return { level: from.length < 2 || total < 2 ? 'none' : total < 4 ? 'minor' : 'major', from };
+}
+
+export interface HrvWeek { week: number; low: number; high: number; status: 'low' | 'balanced' | 'high' }
+
+/** The week's average HRV against the last 60 days, half a spread each way. Steadier than one night, so it shows a direction. */
+export function hrvWeek(h: History, date: string): HrvWeek | null {
+  const logs = (n: number) => valuesOf(h, date, n, (d) => { const v = signalOf(d, 'hrv'); return v ? Math.log(v) : null; });
+  const w = logs(7);
+  const all = logs(BASELINE_DAYS);
+  // Across a cycle the week drifts by itself, so only single nights are judged there (`baseline`).
+  if (w.length < 4 || all.length < 21 || cycleHalf(h, date)) return null;
+  const m = mean(all);
+  const reach = 0.5 * Math.max(sd(all), MIN_SPREAD.hrv);
+  const status = mean(w) < m - reach ? 'low' : mean(w) > m + reach ? 'high' : 'balanced';
+  return { week: Math.exp(mean(w)), low: Math.exp(m - reach), high: Math.exp(m + reach), status };
+}
 
 // --- Restitution --------------------------------------------------------------------------------------------------------
 
@@ -167,6 +223,9 @@ export function strainPoints(d: DayView | undefined): { points: number; active: 
 /** 0 to 100 on a curve that flattens: the first half hour moves it a lot, the third hour very little. */
 export const strainScore = (points: number): number => Math.round(100 * (1 - Math.exp(-points / 65)));
 
+/** The points a score stands for: the curve the other way. */
+export const pointsFor = (score: number): number => -65 * Math.log(1 - Math.min(score, 99) / 100);
+
 export function strain(h: History, date: string): Strain | null {
   const p = strainPoints(h.get(date));
   return p && { score: strainScore(p.points), ...p };
@@ -198,6 +257,14 @@ export function load(h: History, date: string): Load | null {
   const ratio = mean(w) / mean(m);
   const status: LoadStatus = ratio < 0.8 ? 'low' : ratio <= 1.15 ? 'steady' : ratio <= 1.45 ? 'building' : 'high';
   return { week: mean(w), month: mean(m), ratio, status };
+}
+
+/** The World Health Organization's advice for adults: 150 to 300 moderate minutes a week, where a hard minute counts double. */
+export const WEEK_ACTIVE = 150;
+/** Active minutes over the last 7 days, hard ones counted twice. Null with fewer than 4 measured days. */
+export function activeWeek(h: History, date: string): number | null {
+  const xs = valuesOf(h, date, 7, (d) => { const t = d.detail?.training; return t && (t.moderate !== undefined || t.vigorous !== undefined) ? (t.moderate ?? 0) + 2 * (t.vigorous ?? 0) : null; });
+  return xs.length < 4 ? null : Math.round(xs.reduce((a, b) => a + b, 0));
 }
 
 // --- Sleep --------------------------------------------------------------------------------------------------------------
@@ -243,9 +310,32 @@ export interface SleepPlan {
   /** When to be in bed to get it before the usual wake time. */
   bedtime: number | null;
   wake: number | null;
-  /** Spread of the sleep midpoint over 14 days, in minutes. */
-  spread: number | null;
+  /** Regularity over 14 days, 0 to 100 (`regularity`). */
+  regular: number | null;
 }
+
+/**
+ * How alike the nights are: the share of the day that is asleep or awake at the same time as the day before, from −100 to 100
+ * where 100 is the same times every night and 0 is chance. This is the Sleep Regularity Index worked out from bed and wake times only; waking up at
+ * night is not in it, so it lies a little above the index in studies (Windred et al. 2024, median 81).
+ */
+export function regularity(h: History, date: string): number | null {
+  const nights = lastDays(h, date, 14).map((d) => {
+    const s = d?.detail?.sleep_detail;
+    const a = clockMinutes(s?.start);
+    const b = clockMinutes(s?.end);
+    return a === null || b === null || b <= a ? null : { a, b };
+  });
+  const same: number[] = [];
+  for (let i = 1; i < nights.length; i++) {
+    const [x, y] = [nights[i - 1], nights[i]];
+    if (!x || !y) continue;
+    const both = Math.max(0, Math.min(x.b, y.b) - Math.max(x.a, y.a));
+    same.push(1 - (x.b - x.a + y.b - y.a - 2 * both) / 1440);
+  }
+  return same.length < 5 ? null : Math.round(clamp(200 * mean(same) - 100, 0, 100));
+}
+export const regularText = (r: number): string => (r >= 90 ? 'Meget stabil' : r >= 80 ? 'Stabil' : 'Svingende');
 
 const isWeekend = (date: string) => { const d = new Date(`${date}T12:00:00Z`).getUTCDay(); return d === 0 || d === 6; };
 
@@ -276,10 +366,5 @@ export function sleepPlan(h: History, date: string): SleepPlan | null {
   const extra = restless.length > 0 ? clamp(median(restless), 10, 60) : 20;
   const bedtime = wake === null ? null : Math.round((wake - tonight - extra) / 5) * 5;
 
-  const mids = valuesOf(h, date, 14, (d) => {
-    const a = clockMinutes(d.detail?.sleep_detail?.start);
-    const b = clockMinutes(d.detail?.sleep_detail?.end);
-    return a === null || b === null ? null : (a + b) / 2;
-  });
-  return { need, debt, nights: slept.length, tonight, bedtime, wake, spread: mids.length >= 5 ? Math.round(sd(mids)) : null };
+  return { need, debt, nights: slept.length, tonight, bedtime, wake, regular: regularity(h, date) };
 }

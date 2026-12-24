@@ -9,6 +9,7 @@ import { ConnectSheet } from '../settings/ConnectSheet';
 import { Button } from '../ui/button';
 import { Sheet, SheetTrigger } from '../ui/sheet';
 import { TileSkeleton } from './MetricTile';
+import { Begge } from './overblik/Begge';
 import { Overblik } from './overblik/Overblik';
 import { SharingSettings } from './SharingSettings';
 
@@ -97,4 +98,24 @@ export function DataPanel({ householdId, person, me, habits }: Props) {
       {isOwner && householdId && status === 'ready' && <SharingSettings householdId={householdId} person={me} />}
     </div>
   );
+}
+
+/** Sundhed › Overblik › Begge: the two people side by side, from what each shares with the other. */
+export function BeggePanel({ householdId, me }: { householdId: string | null; me: Person }) {
+  const other: Person = me === 'jonas' ? 'camilla' : 'jonas';
+  const mine = useHealth(householdId, me, DAYS);
+  const theirs = useHealth(householdId, other, DAYS);
+  const sides = useMemo(() => [{ person: me, days: mine.days, hidden: mine.hidden }, { person: other, days: theirs.days, hidden: theirs.hidden }] as const, [me, other, mine.days, mine.hidden, theirs.days, theirs.hidden]);
+  if (!householdId || mine.status === 'loading' || theirs.status === 'loading') return <TileSkeleton />;
+  if (mine.status === 'error' || theirs.status === 'error') {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <Note>Tallene kunne ikke hentes.</Note>
+        <Button type="button" onClick={() => { void mine.reload(); void theirs.reload(); }}>Prøv igen</Button>
+      </div>
+    );
+  }
+  const missing = sides.find((s) => !viewerCanSee(s.hidden) || !s.days.some(hasData));
+  if (missing) return <Note>{missing.person === me ? 'Der er ingen af dine tal at vise endnu.' : `${people[other].name} deler ikke tal med dig endnu, så I kan ikke ses side om side.`}</Note>;
+  return <Begge sides={sides} today={copenhagenToday()} />;
 }

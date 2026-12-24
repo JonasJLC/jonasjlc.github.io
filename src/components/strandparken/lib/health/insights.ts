@@ -1,8 +1,9 @@
 // The sentences on Sundhed: fixed rules over the scores (scores.ts), never a model (ADR-10, Oura agreement §4). Each rule says
 // what was seen, in the person's own numbers, and at most one thing to do about it. Nothing here is a diagnosis.
+import { cycleHalf } from './cycle.ts';
 import type { DayView } from './model.ts';
 import {
-  bandOf, formatClock, formatMinutes, lastDays, load, readSignal, readSignals, recovery, shiftDate, signalOf, sleepPlan,
+  activeWeek, bandOf, bodySigns, hrvWeek, WEEK_ACTIVE, formatClock, formatMinutes, lastDays, load, readSignal, recovery, shiftDate, signalOf, sleepPlan,
   strain, strainPoints, strainScore, strainTarget, valuesOf, type History, type LoadStatus, type Recovery, type RecoveryPart, type Signal,
 } from './scores.ts';
 import { mean, median } from './stats.ts';
@@ -78,6 +79,9 @@ export const partText: Record<RecoveryPart['key'], { label: string; inline: stri
   temp: { label: 'Temperatur', inline: 'temperaturen' },
 };
 
+/** The combined reading of the body signals (`bodySigns`). */
+export const signsText = { none: 'Ingen tegn på pres', minor: 'Små tegn på pres', major: 'Tydelige tegn på pres' } as const;
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} og ${xs.at(-1)}`);
 
@@ -92,16 +96,16 @@ export function insights(h: History, date: string, live = true): Insight[] {
   const out: Insight[] = [];
   const add = (i: Insight) => out.push(i);
   const rec = recovery(h, date);
-  const signals = readSignals(h, date);
   const plan = h.get(date)?.detail?.sleep_detail ? sleepPlan(h, date) : null;
 
   // Several body signals off at once: the pattern that often comes before feeling ill, or after a hard or short night.
-  const off = signals.filter((s) => s.strained && s.z !== 0);
-  if (off.length >= 2) {
+  const signs = bodySigns(h, date);
+  if (signs && signs.level !== 'none') {
+    const off = signs.from;
     add({
       id: 'signals-off', tone: 'watch', topic: 'signals', priority: 100,
-      title: `${off.length} signaler er uden for dit normale`,
-      text: `${list(off.map((s, i) => `${i > 0 && s.signal !== 'hrv' ? signalText[s.signal].label.toLowerCase() : signalText[s.signal].label} ${formatSignal(s.signal, s.value)} (normalt ${formatSignal(s.signal, s.base!.mean)})`))}. Det kan komme af træning, alkohol, stress eller begyndende sygdom.${live ? ' Tag det roligt, og se om det retter sig i morgen.' : ''}`,
+      title: signsText[signs.level],
+      text: `${list(off.map((s, i) => `${i > 0 && s.signal !== 'hrv' ? signalText[s.signal].label.toLowerCase() : signalText[s.signal].label} ${formatSignal(s.signal, s.value)} (normalt ${formatSignal(s.signal, s.base!.mean)})`))}. Kroppen har flyttet sig, men tallene kan ikke sige hvorfor: træning, alkohol, stress og begyndende sygdom ligner hinanden.${live ? ' Tag det roligt, og se om det retter sig i morgen.' : ''}`,
     });
   } else {
     const hrv = readSignal(h, date, 'hrv');
@@ -131,6 +135,13 @@ export function insights(h: History, date: string, live = true): Insight[] {
   const below = streak(h, date, (d) => { const s = d && readSignal(h, d.date, 'hrv'); return !!s?.base && s.value < s.base.mean - 0.5 * s.base.sd; });
   if (below >= 3) add({ id: 'hrv-slide', tone: 'watch', topic: 'recovery', priority: 82, title: `HRV har været lav ${below} nætter i træk`, text: 'Kroppen arbejder på noget. En rolig dag og en time mere i seng er den hurtigste vej tilbage.' });
 
+  const trend = hrvWeek(h, date);
+  if (below < 3 && trend?.status === 'low') {
+    add({ id: 'hrv-week-low', tone: 'watch', topic: 'recovery', priority: 64, title: 'HRV-ugen ligger lavt', text: `Snittet over 7 nætter er ${Math.round(trend.week)} ms, og dit normale er ${Math.round(trend.low)}–${Math.round(trend.high)}. Det siger mere end en enkelt nat: skru lidt ned, til det vender.` });
+  } else if (trend?.status === 'high' && rec?.band !== 'low') {
+    add({ id: 'hrv-week-high', tone: 'good', topic: 'recovery', priority: 41, title: 'HRV-ugen ligger højt', text: `Snittet over 7 nætter er ${Math.round(trend.week)} ms mod normalt ${Math.round(trend.low)}–${Math.round(trend.high)}. Kroppen svarer godt på det, du gør.` });
+  }
+
   // Yesterday's effort against today's readiness.
   const yesterday = strain(h, shiftDate(date, -1));
   if (yesterday && rec && !rec.provisional && yesterday.score >= 70) {
@@ -152,10 +163,10 @@ export function insights(h: History, date: string, live = true): Insight[] {
     } else if (plan.debt === 0 && plan.nights >= 5) {
       add({ id: 'sleep-paid', tone: 'good', topic: 'sleep', priority: 40, title: 'Ingen søvngæld', text: `Du har fået den søvn, du har brug for, set over de seneste ${plan.nights} nætter.` });
     }
-    if (plan.spread !== null && plan.spread >= 60) {
-      add({ id: 'irregular', tone: 'watch', topic: 'sleep', priority: 55, title: 'Sengetiderne svinger', text: `Midten af din nat flytter sig typisk ${formatMinutes(plan.spread)} fra dag til dag. Faste tider giver ofte bedre søvn end flere timer.` });
-    } else if (plan.spread !== null && plan.spread <= 25) {
-      add({ id: 'regular', tone: 'good', topic: 'sleep', priority: 30, title: 'Meget stabil søvnrytme', text: `Midten af din nat flytter sig kun ${plan.spread} min fra dag til dag.` });
+    if (plan.regular !== null && plan.regular < 80) {
+      add({ id: 'irregular', tone: 'watch', topic: 'sleep', priority: 55, title: 'Sengetiderne svinger', text: `Regelmæssigheden er ${plan.regular} af 100 over to uger. I store studier hænger faste tider tættere sammen med godt helbred end antallet af timer. Begynd med at stå op på samme tid.` });
+    } else if (plan.regular !== null && plan.regular >= 90) {
+      add({ id: 'regular', tone: 'good', topic: 'sleep', priority: 30, title: 'Meget stabil søvnrytme', text: `Regelmæssigheden er ${plan.regular} af 100. Det er en af de bedste ting, du kan gøre for din søvn.` });
     }
   }
 
@@ -175,6 +186,13 @@ export function insights(h: History, date: string, live = true): Insight[] {
   const usualHigh = valuesOf(h, shiftDate(date, -1), 30, (d) => d.detail?.stress?.high);
   if (s?.high !== undefined && usualHigh.length >= 10 && s.high >= 60 && s.high > 1.6 * mean(usualHigh)) {
     add({ id: 'stress-high', tone: 'watch', topic: 'energy', priority: 58, title: 'Mere stress end normalt', text: `${formatMinutes(s.high)} med høj stress mod normalt ${formatMinutes(mean(usualHigh))}.${live ? ' Ti rolige minutter nu kan ses på kurven.' : ''}` });
+  }
+
+  const active = activeWeek(h, date);
+  if (active !== null && active >= 2 * WEEK_ACTIVE) {
+    add({ id: 'active-double', tone: 'good', topic: 'strain', priority: 33, title: `${active} aktive minutter på en uge`, text: 'Det er over det dobbelte af WHO’s minimum på 150, hvor hårde minutter tæller dobbelt.' });
+  } else if (active !== null && active < WEEK_ACTIVE) {
+    add({ id: 'active-short', tone: 'info', topic: 'strain', priority: 46, title: `${WEEK_ACTIVE - active} minutter til ugens minimum`, text: `Du har ${active} aktive minutter på 7 dage. WHO anbefaler mindst 150, og hårde minutter tæller dobbelt.` });
   }
 
   const goal = streak(h, date, (d) => (d?.activity?.progress ?? 0) >= 1);
@@ -221,7 +239,9 @@ export function weekReport(h: History, date: string): WeekRow[] {
     if (a.length < 4 || b.length < 4) return [];
     const now = mean(a);
     const before = mean(b);
-    const better = r.up === null || Math.abs(now - before) < r.min ? null : now > before === r.up;
+    // From one half of a cycle to the other these two move by themselves.
+    const moved = (r.key === 'hrv' || r.key === 'rhr') && cycleHalf(h, date) !== cycleHalf(h, prior);
+    const better = moved || r.up === null || Math.abs(now - before) < r.min ? null : now > before === r.up;
     return [{ key: r.key, label: r.label, now, before, better }];
   });
 }

@@ -44,16 +44,16 @@ export const IconDisc = ({ icon, className }: { icon: LucideIcon; className: str
 );
 
 // Whole class names, so Tailwind can see them.
-export const bandColour: Record<Band, { stroke: string; bg: string; disc: string }> = {
-  high: { stroke: 'stroke-sp-viz-high', bg: 'bg-sp-viz-high', disc: 'bg-sp-viz-high-tint text-sp-viz-high' },
-  mid: { stroke: 'stroke-sp-viz-mid', bg: 'bg-sp-viz-mid', disc: 'bg-sp-viz-mid-tint text-sp-viz-mid' },
-  low: { stroke: 'stroke-sp-viz-low', bg: 'bg-sp-viz-low', disc: 'bg-sp-viz-low-tint text-sp-viz-low' },
+export const bandColour: Record<Band, { bg: string; disc: string }> = {
+  high: { bg: 'bg-sp-viz-high', disc: 'bg-sp-viz-high-tint text-sp-viz-high' },
+  mid: { bg: 'bg-sp-viz-mid', disc: 'bg-sp-viz-mid-tint text-sp-viz-mid' },
+  low: { bg: 'bg-sp-viz-low', disc: 'bg-sp-viz-low-tint text-sp-viz-low' },
 };
 
-type Mark = { stroke: string; bg: string };
-const sleep: Mark = { stroke: 'stroke-sp-viz-sleep', bg: 'bg-sp-viz-sleep' };
-const effort: Mark = { stroke: 'stroke-sp-viz-strain', bg: 'bg-sp-viz-strain' };
-const body: Mark = { stroke: 'stroke-sp-primary', bg: 'bg-sp-primary' };
+type Mark = { text: string; bg: string };
+const sleep: Mark = { text: 'text-sp-viz-sleep', bg: 'bg-sp-viz-sleep' };
+const effort: Mark = { text: 'text-sp-viz-strain', bg: 'bg-sp-viz-strain' };
+const body: Mark = { text: 'text-sp-primary', bg: 'bg-sp-primary' };
 /** Colour follows the subject everywhere: sleep, effort, and the body's own signals. */
 export const trendColour = (key: TrendKey): Mark =>
   key === 'sleep_score' || key === 'asleep' ? sleep : key === 'strain' || key === 'steps' || key === 'activity' || key === 'vo2max' ? effort : body;

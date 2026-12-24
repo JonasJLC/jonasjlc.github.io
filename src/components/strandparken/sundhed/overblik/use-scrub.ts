@@ -30,6 +30,8 @@ export function useScrub(xs: readonly number[], label: string, textOf: (i: numbe
   return {
     active: shown,
     props: {
+      // Inside a drawer, a sideways finger reads the chart instead of moving the drawer.
+      'data-vaul-no-drag': '',
       role: 'slider', tabIndex: 0, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': last, 'aria-valuenow': shown ?? last,
       'aria-valuetext': textOf(shown ?? last),
       onPointerDown: toPointer, onPointerMove: toPointer,

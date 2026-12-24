@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { axis, linePath, rolling, shortLabel, xAt, yAt, type Point, type TrendMetricDef } from '../../lib/health/overview';
+import { useId, useMemo } from 'react';
+import { axis, smoothPath, rolling, shortLabel, xAt, yAt, type Point, type TrendMetricDef } from '../../lib/health/overview';
 import { mean } from '../../lib/health/stats';
 import { cn } from '../../lib/utils';
 import { trendColour } from './parts';
@@ -19,6 +19,7 @@ const tickText = (m: TrendMetricDef, v: number) =>
  */
 export function TrendChart({ points, metric, band }: { points: readonly Point[]; metric: TrendMetricDef; band?: { low: number; high: number } | null }) {
   const n = points.length;
+  const gradient = useId();
   const long = n > 31;
   const colour = trendColour(metric.key);
   const shown = useMemo(() => (long ? rolling(points) : points), [points, long]);
@@ -34,7 +35,10 @@ export function TrendChart({ points, metric, band }: { points: readonly Point[];
   const a = axis([...drawn, ...(band ? [band.low, band.high] : [])], metric.kind === 'bar', metric.key === 'asleep' || metric.key === 'stress' ? 60 : 1);
   const picked = active === null ? null : shown[active];
   const lastValue = shown.reduce((k, p, i) => (p.value === null ? k : i), 0);
+  const firstValue = shown.findIndex((p) => p.value !== null);
   const marker = active ?? lastValue;
+  const path = bars ? '' : smoothPath(shown, a, n === 7 || long);
+  const whole = path.lastIndexOf('M') === 0; // a line with gaps gets no shading under it
   const labels = n === 7 ? null : [0, Math.floor((n - 1) / 2), n - 1];
 
   return (
@@ -58,8 +62,14 @@ export function TrendChart({ points, metric, band }: { points: readonly Point[];
             ))
           ) : (
             <>
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" focusable="false">
-                <path d={linePath(shown, a, n === 7 || long)} fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={colour.stroke} />
+              <svg key={`${metric.key}-${n}`} viewBox="0 0 100 100" preserveAspectRatio="none" className={cn('absolute inset-0 size-full animate-sp-draw overflow-visible', colour.text)} focusable="false">
+                {!band && whole && (
+                  <>
+                    <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity="0.22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+                    <path d={`${path}L${xs[lastValue].toFixed(2)} 100L${xs[firstValue].toFixed(2)} 100Z`} fill={`url(#${gradient})`} />
+                  </>
+                )}
+                <path d={path} fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className="stroke-current" />
               </svg>
               {shown.map((p, i) => p.value !== null && (n === 7 || i === marker) && (
                 <span

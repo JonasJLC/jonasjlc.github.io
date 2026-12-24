@@ -249,5 +249,8 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 - [ ] Before anyone changes a switch: Jonas on Camilla's page (and the other way round) sees only what was shared before. The network response lists the new groups in `hidden`, and `detail` is empty.
 - [ ] Turn "Vis min restitution …" on as one person: the other sees the Restitution ring after a reload, and no advice about training while that is off.
 - [ ] With fewer than 7 nights the ring says "Foreløbig" and counts the nights.
-- [ ] On the phone: drag a finger along a chart (the page still scrolls up and down), step back a few days, open all three rings, and try 130 % text at 360 px.
+- [ ] On the phone: drag a finger along a chart (the page still scrolls up and down), step back a few days, open the three scores and every tile, and try 130 % text at 360 px.
+- [ ] On the phone: the detail drawer follows the finger and closes when thrown down, and the page behind stays still. The day strip and the insight cards swipe without moving the page sideways.
+- [ ] `Begge`: both people's rings show what each shares and nothing else. When one shares nothing, a single line says so.
+- [ ] Camilla logs the first day of a cycle: from then on a signal's sheet says that it is compared with the same half. Jonas sees no such text unless Camilla shares the cycle.
 - [ ] VoiceOver reads each ring as "Restitution: 72, høj. Se detaljer", and swiping up or down on a chart steps through the days.
