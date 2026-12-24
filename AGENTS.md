@@ -14,6 +14,8 @@ The Strandparken household app lives at `/strandparken/`: page in `src/pages/str
 
 The iPhone widget for `/strandparken/` is `scriptable/strandparken-today.js`, a script for the Scriptable app that Indstillinger › Widget copies. It cannot read the CSS tokens, so it holds its own copy of the palette; its data comes from `supabase/functions/widget-today/`. Never add health data to it.
 
+The AeroPress brew guide at `/aeropress/` is one self-contained static file, `public/aeropress/index.html` (inline styles, script and fonts; edit it directly). It is unlisted (noindex) and must not be linked from the homepage unless asked.
+
 `public/jeopardy/` contains generated output from the sibling Jeopardy project. Do not edit it directly. Optional gift images belong in `public/gave/assets/` and must be locally hosted and optimized.
 
 ## Rules
