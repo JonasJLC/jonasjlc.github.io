@@ -4,7 +4,7 @@ import { HttpError } from '../_shared/http.ts';
 import { fakeHabitsDb, fakeHealthDb } from '../_shared/fakes.ts';
 import { day } from '../_shared/health/normalise.ts';
 import type { FetchContext, HealthSource, ProviderId } from '../_shared/health/types.ts';
-import { AllInput, SelfInput, syncAll, syncPerson, THROTTLE_MS } from './logic.ts';
+import { AllInput, SelfInput, isCronRequest, syncAll, syncPerson, THROTTLE_MS } from './logic.ts';
 
 const NOW = Date.parse('2026-11-20T06:30:00Z'); // 07:30 in Copenhagen
 const camilla = { householdId: 'h1', person: 'a' as const };
@@ -162,4 +162,18 @@ Deno.test('history: a failed step leaves the sync a success and is tried again',
   assert.equal(db.conns[0].backfilledFrom, null);
   fail = false;
   assert.equal((await syncPerson(deps, camilla, { force: true })).backfilled, 2);
+});
+
+Deno.test('cron requests: only a POST with the right 64-character hex bearer, and other tokens are never checked', async () => {
+  const secret = 'ab12'.repeat(16);
+  const checked: string[] = [];
+  const check = (s: string) => { checked.push(s); return Promise.resolve(s === secret); };
+  const is = (method: string, auth?: string) => isCronRequest(new Request('https://f.test', { method, headers: auth ? { Authorization: auth } : {} }), check);
+  assert.equal(await is('POST', `Bearer ${secret}`), true);
+  assert.equal(await is('POST', `Bearer ${'cd34'.repeat(16)}`), false);
+  assert.equal(checked.length, 2);
+  assert.equal(await is('GET', `Bearer ${secret}`), false);
+  assert.equal(await is('POST'), false);
+  assert.equal(await is('POST', 'Bearer eyJh.eyJzdWIi.c2ln'), false);
+  assert.equal(checked.length, 2);
 });

@@ -38,6 +38,13 @@ export const SIGNALS: readonly Signal[] = ['hrv', 'rhr', 'resp', 'spo2', 'temp']
 
 export const signalOf = (d: DayView | undefined, s: Signal): number | null => d?.detail?.recovery?.[s] ?? null;
 
+/** Whether the night was measured. Without it a watch still reports a resting pulse, but a higher one, from the waking hours. */
+export const nightMeasured = (d: DayView | undefined): boolean =>
+  d != null && (d.sleep_score != null || (d.detail?.sleep_detail?.asleep ?? 0) > 0 || d.detail?.recovery?.hrv != null);
+
+/** The signal as compared with the person's normal: only from measured nights, so day and night pulse are never mixed. */
+const nightSignal = (d: DayView | undefined, s: Signal): number | null => (nightMeasured(d) ? signalOf(d, s) : null);
+
 /** HRV is skewed: 10 ms matters more at 30 than at 90. It is compared on a log scale, as in the research on HRV-guided training. */
 const scale = (s: Signal, v: number) => (s === 'hrv' ? Math.log(v) : v);
 const unscale = (s: Signal, v: number) => (s === 'hrv' ? Math.exp(v) : v);
@@ -64,7 +71,7 @@ const HALF_DAYS = 120;
  */
 export function baseline(h: History, date: string, s: Signal): Baseline | null {
   const before = shiftDate(date, -1);
-  const value = (d: DayView) => { const v = signalOf(d, s); return v === null || (s === 'hrv' && v <= 0) ? null : scale(s, v); };
+  const value = (d: DayView) => { const v = nightSignal(d, s); return v === null || (s === 'hrv' && v <= 0) ? null : scale(s, v); };
   const half = cycleHalf(h, date);
   const same = half ? valuesOf(h, before, HALF_DAYS, (d) => (cycleHalf(h, d.date) === half ? value(d) : null)) : [];
   const sameHalf = same.length >= BASELINE_MIN;
@@ -76,7 +83,7 @@ export function baseline(h: History, date: string, s: Signal): Baseline | null {
 }
 
 export const baselineCount = (h: History, date: string, s: Signal): number =>
-  valuesOf(h, shiftDate(date, -1), BASELINE_DAYS, (d) => signalOf(d, s)).length;
+  valuesOf(h, shiftDate(date, -1), BASELINE_DAYS, (d) => nightSignal(d, s)).length;
 
 export type SignalStatus = 'normal' | 'low' | 'high' | 'calibrating';
 export interface SignalReading {
@@ -93,7 +100,7 @@ export interface SignalReading {
 }
 
 export function readSignal(h: History, date: string, s: Signal): SignalReading | null {
-  const value = signalOf(h.get(date), s);
+  const value = nightSignal(h.get(date), s);
   if (value === null) return null;
   const base = baseline(h, date, s);
   const n = baselineCount(h, date, s);

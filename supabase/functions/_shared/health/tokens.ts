@@ -90,12 +90,3 @@ export async function pkce(): Promise<{ verifier: string; challenge: string }> {
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier))));
   return { verifier, challenge };
 }
-
-/** Constant-time string comparison (for the cron secret). */
-export async function sameSecret(a: string, b: string): Promise<boolean> {
-  if (!a || !b) return false;
-  const [ha, hb] = await Promise.all([a, b].map(async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))));
-  let diff = 0;
-  for (let i = 0; i < ha.length; i++) diff |= ha[i] ^ hb[i];
-  return diff === 0;
-}

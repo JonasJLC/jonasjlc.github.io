@@ -39,7 +39,7 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 - [x] Garmin Personal API has daily steps with a step goal and a sleep summary with an overall score (confirmed 23 Dec from Garmin's reference client, ADR-06 amendment).
 - [ ] Create a Garmin personal API key at https://connect.garmin.com/app/settings/personalApiToken with one-year expiry. Read the terms, and confirm that showing your data to Camilla is OK. Renew the key when Garmin's reminder arrives.
 - [ ] Create the Oura API application at https://cloud.ouraring.com/oauth/applications with redirect URI `https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-oauth`. Set `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` as Supabase function secrets.
-- [ ] Generate and set the function secrets `SP_TOKEN_KEY` (32 random bytes, base64), `SP_OAUTH_STATE_KEY` and `SP_CRON_SECRET`. Store `SP_CRON_SECRET` in Vault too, for the cron job.
+- [ ] Generate and set the function secrets `SP_TOKEN_KEY` (32 random bytes, base64) and `SP_OAUTH_STATE_KEY`. The cron secret is in Vault only.
 - [ ] Confirm Camilla's Oura membership is active, and that she agrees to share sleep, activity and steps (cycle stays off by default).
 - [ ] Turn on MFA for the Supabase dashboard account (Oura agreement §9(a)).
 - [ ] After plan 10 ships: on Camilla's phone, check that Strandparken's activity goal progress matches the Oura app's goal ring within a few percent.
@@ -174,11 +174,11 @@ Recommendation: Camilla = Oura API v2 (OAuth, `daily` scope); Jonas = Garmin Per
 
 Syncing needs the secrets; syncing without opening the app also needs the cron jobs. This overlaps with the plan 9 setup items above.
 
-- [ ] Set the function secrets. Generate them with `openssl rand -base64 32` (keys) and `openssl rand -hex 32` (cron): `supabase secrets set SP_TOKEN_KEY=… SP_OAUTH_STATE_KEY=… SP_CRON_SECRET=… OURA_CLIENT_ID=… OURA_CLIENT_SECRET=…`
+- [ ] Set the function secrets. Generate them with `openssl rand -base64 32`: `supabase secrets set SP_TOKEN_KEY=… SP_OAUTH_STATE_KEY=… OURA_CLIENT_ID=… OURA_CLIENT_SECRET=…`
 - [ ] Create the Oura app "Strandparken" at https://cloud.ouraring.com/oauth/applications with redirect URI `https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-oauth`.
-- [ ] After the secrets exist, create the sync cron job in the SQL editor. `SP_CRON_SECRET` must be exactly the Vault value; a mismatch answers `401 unauthorized`:
+- [x] Create the sync cron jobs in the SQL editor (done 24 Dec). The secret is made in Vault and never leaves the database:
   ```sql
-  select vault.create_secret('<the SP_CRON_SECRET value>', 'sp_cron_secret');
+  select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'sp_cron_secret');
   select cron.schedule('sp-health-sync', '30 5,6,10,11,13,14,17,18 * * *', $$
     select net.http_post(
       url := 'https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/health-sync',
@@ -245,6 +245,7 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 
 - [ ] In the Oura developer portal, the app has Workout, SpO2, Stress and Heart Health ticked, and none of them is required.
 - [ ] Jonas opens the app. After the sync, `sp_health_daily` has Garmin rows with `detail` for the last week, and after two or three syncs back to about 180 days (`backfilled_from`). The `health-sync` log names any extra that failed.
+- [ ] The round arrow beside "Garmin · synk." fetches at once and the time changes. When a source did not answer, the line below says so. Leaving the app for 5 minutes and coming back also asks again.
 - [ ] Sleep length, HRV, resting pulse, Body Battery and the latest workout match Garmin Connect for yesterday.
 - [ ] Camilla connects Oura again and says yes to everything. Sleep stages, readiness, SpO2 and stress match the Oura app, and the "Forbind Oura igen" note disappears.
 - [ ] Before anyone changes a switch: Jonas on Camilla's page (and the other way round) sees only what was shared before. The network response lists the new groups in `hidden`, and `detail` is empty.

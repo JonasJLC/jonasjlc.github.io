@@ -11,21 +11,35 @@ const addDays = (date: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-let syncStarted: Promise<unknown> | null = null;
 
-/**
- * Asks health-sync to pull the signed-in person's sources, once per app open. The function throttles to every 30 minutes,
- * so this is cheap; a failure is silent and the cards keep showing their last sync time.
- */
-export function syncOnOpen(): Promise<unknown> {
-  syncStarted ??= syncHealth().catch(() => null);
-  return syncStarted;
+/** An app on the home screen can stay open for days, so coming back to it asks again after this long. */
+const ASK_AGAIN_MS = 5 * 60_000;
+let sync: { at: number; done: Promise<unknown> } | null = null;
+const synced = new Set<() => void>();
+
+/** Runs one sync at a time and tells every mounted `useHealth` when it is done. A failure shows as the source's `lastError`. */
+export function syncNow(force: boolean): Promise<unknown> {
+  const done = syncHealth(force).catch(() => null).then(() => synced.forEach((f) => f()));
+  sync = { at: Date.now(), done };
+  return done;
 }
 
-/** Mount once in the shell: starts the on-open sync when signed in. */
+/**
+ * Asks health-sync to pull the signed-in person's sources when the app opens or comes back. The function skips a source that
+ * synced within 30 minutes, so this is cheap, and one that failed gets a new try.
+ */
+export function syncOnOpen(): Promise<unknown> {
+  return sync && Date.now() - sync.at < ASK_AGAIN_MS ? sync.done : syncNow(false);
+}
+
+/** Mount once in the shell: syncs when signed in, and again when the app comes back to the front. */
 export function useHealthSyncOnOpen(householdId: string | null) {
   useEffect(() => {
-    if (householdId) void syncOnOpen();
+    if (!householdId) return;
+    const back = () => { if (document.visibilityState === 'visible') void syncOnOpen(); };
+    back();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
   }, [householdId]);
 }
 
@@ -53,11 +67,12 @@ export function useHealth(householdId: string | null, person: Person, days = 8) 
 
   useEffect(() => {
     if (!householdId) return;
-    let live = true;
     setStatus('loading');
     void reload();
-    void syncOnOpen().then(() => { if (live) void reload(); });
-    return () => { live = false; };
+    const again = () => void reload();
+    synced.add(again);
+    void syncOnOpen();
+    return () => { synced.delete(again); };
   }, [householdId, reload]);
 
   const view = useMemo(() => toHealthView(rows ?? []), [rows]);

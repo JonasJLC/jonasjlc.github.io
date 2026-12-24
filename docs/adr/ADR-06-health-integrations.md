@@ -105,7 +105,8 @@ withdraws the Personal API.
 - Schedule `health-sync` mode `all` at 07:30, 12:30, 15:30, 19:30 and 22:00 Copenhagen time for both `oura` and `garmin`
   (07:30 and 19:30 until 2026-12-24).
 - Function secrets: `SP_TOKEN_KEY` (32 random bytes, base64), `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`,
-  `SP_OAUTH_STATE_KEY` (HMAC key for `state`), `SP_CRON_SECRET` (also stored in Vault for the cron job).
+  `SP_OAUTH_STATE_KEY` (HMAC key for `state`). The cron secret is in Vault only (`sp_cron_secret`), checked by
+  `sp_cron_secret_ok` (since 2026-12-24; before that a copy had to match in the function secret `SP_CRON_SECRET`).
   No Garmin secret: the key is per person and stored encrypted.
 
 ### What Jonas and Camilla must do by hand
@@ -118,14 +119,14 @@ withdraws the Personal API.
    Personal Swagger docs (`https://developer.garmin.com/gc-developer-program/personal/swagger-docs/`) while signed in,
    and confirms the daily summary and sleep score endpoints. He pastes the key into Strandparken once idea 10 ships, and
    renews it when Garmin's reminder email arrives.
-4. **Secrets**: generate and set `SP_TOKEN_KEY`, `SP_OAUTH_STATE_KEY`, `SP_CRON_SECRET`; set `OURA_CLIENT_ID` and
+4. **Secrets**: generate and set `SP_TOKEN_KEY`, `SP_OAUTH_STATE_KEY`; set `OURA_CLIENT_ID` and
    `OURA_CLIENT_SECRET`.
 
 ### Amendment 2026-12-23: the Garmin contract
 
 Sources: Garmin's own reference client, https://github.com/garmin/connect-personal-api-python (token handling, paths,
 parameters), and the API's OpenAPI schema as published in the types of the npm package
-`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Runs with a real key since 2026-12-23.
+`@micsob/garmin-connect-personal-api` 1.0.0 *(third party; fields and limits)*. Run against a real key since 23 December 2026. A request that gets 5xx or no connection is tried again after 1 and 3 seconds, and the log names the data set and the status.
 
 | Need | Request (host `personal.connectapi.garmin.com`) | Fields |
 |---|---|---|

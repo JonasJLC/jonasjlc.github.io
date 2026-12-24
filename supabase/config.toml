@@ -84,9 +84,9 @@ verify_jwt = false
 # Health data (idea 10, ADR-06). Secrets (never committed):
 #   supabase secrets set SP_TOKEN_KEY=$(openssl rand -base64 32)        # AES-GCM key for provider tokens and the Garmin key
 #   supabase secrets set SP_OAUTH_STATE_KEY=$(openssl rand -base64 32)  # seals the OAuth state (and its PKCE verifier)
-#   supabase secrets set SP_CRON_SECRET=$(openssl rand -hex 32)         # pg_cron's bearer for mode `all`; also stored in Vault
 #   supabase secrets set OURA_CLIENT_ID=... OURA_CLIENT_SECRET=...      # Oura API application "Strandparken"
 # Garmin needs no secret of its own: the personal API key is per person, pasted in the app and stored encrypted.
+# pg_cron's bearer for mode `all` is the Vault secret `sp_cron_secret`, checked in the database (sp_cron_secret_ok): no copy here.
 # Until the secrets exist the functions answer 503 not_configured (or 401 for cron) and store nothing.
 
 # Sync on app open (mode `self`, the guard) and from pg_cron (mode `all`, the cron secret).

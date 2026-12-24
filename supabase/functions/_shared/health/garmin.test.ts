@@ -36,7 +36,8 @@ async function setup(handler: (url: string, init?: RequestInit) => Response) {
     db,
     key: () => Promise.resolve(key),
     now: () => NOW,
-    fetch: (url, init) => { calls.push({ url, init }); return Promise.resolve(handler(url, init)); },
+    wait: () => Promise.resolve(),
+    fetch: (url, init) => { calls.push({ url, init }); return new Promise((r) => r(handler(url, init))); },
   };
   return { db, deps, key, calls };
 }
@@ -150,4 +151,25 @@ Deno.test('extras that fail leave their fields out; the ones that answer are sto
   const days = await garminSource(s.deps).fetchDays({ ...who, ...RANGE });
   assert.deepEqual(days.at(-1)!.detail, { sleep_detail: { asleep: 450 }, recovery: { hrv: 61, rhr: 47 } });
   assert.equal(days.at(-1)!.sleep_score, 77);
+});
+
+Deno.test('a moment of 5xx or no connection is tried again; three failures in a row are upstream', async () => {
+  let failures = 0;
+  const s = await setup((url) => {
+    if (url === STEPS_URL && failures++ === 0) return new Response('', { status: 503 });
+    if (url === SLEEP_URL && failures++ === 1) throw new TypeError('connection reset');
+    return happy(url);
+  });
+  await garminConnect(s.deps, who, KEY, null);
+  assert.equal((await garminSource(s.deps).fetchDays({ ...who, ...RANGE })).length, 2);
+  const down = await setup((url) => (url === GARMIN_TOKEN ? happy(url) : new Response('', { status: 500 })));
+  await garminConnect(down.deps, who, KEY, null);
+  assert.equal(await code(garminSource(down.deps).fetchDays({ ...who, ...RANGE })), '502 upstream');
+  assert.equal(down.calls.filter((c) => c.url === STEPS_URL).length, 3);
+});
+
+Deno.test('a rejected key is not tried again', async () => {
+  const s = await setup(() => new Response('', { status: 401 }));
+  assert.equal(await code(garminConnect(s.deps, who, KEY, null)), '409 reconnect');
+  assert.equal(s.calls.length, 1);
 });

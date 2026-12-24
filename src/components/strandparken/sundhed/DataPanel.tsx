@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { HabitsState } from '../lib/habits/use-habits';
 import { copenhagenToday } from '../lib/health/model';
 import { habitLogs, hasData } from '../lib/health/overview';
-import { useHealth } from '../lib/health/use-health';
-import { sourceLine, viewerCanSee } from '../lib/health/view';
+import { syncNow, useHealth } from '../lib/health/use-health';
+import { sourceLine, syncProblem, viewerCanSee } from '../lib/health/view';
 import { keyFromPerson, people, type Person } from '../lib/people';
 import { ConnectSheet } from '../settings/ConnectSheet';
+import { cn } from '../lib/utils';
 import { Button } from '../ui/button';
+import { Icon } from '../ui/icon';
 import { Sheet, SheetTrigger } from '../ui/sheet';
 import { TileSkeleton } from './MetricTile';
 import { Begge } from './overblik/Begge';
@@ -43,6 +46,9 @@ export function DataPanel({ householdId, person, me, habits }: Props) {
   }, [isOwner, me, habits]);
 
   const line = sourceLine(sources);
+  const problem = isOwner ? syncProblem(sources) : null;
+  const [fetching, setFetching] = useState(false);
+  const fetchNow = () => { setFetching(true); void syncNow(true).finally(() => setFetching(false)); };
   // An Oura connection from before the new permissions keeps working, but brings no stress, workouts or blood oxygen.
   const oura = isOwner && status === 'ready' && sources.some((s) => s.source === 'oura') && days.some(hasData);
   const oldPermissions = oura && !days.some((d) => d.detail?.stress || d.detail?.training?.workouts || d.detail?.recovery?.spo2 !== undefined);
@@ -93,7 +99,19 @@ export function DataPanel({ householdId, person, me, habits }: Props) {
 
   return (
     <div className="flex flex-col gap-sp-gap">
-      {line && status === 'ready' && <p className="sp-small text-sp-muted">{line}</p>}
+      {line && status === 'ready' && (
+        <div className="flex items-center justify-between gap-3">
+          <div className="sp-small min-w-0 text-sp-muted" aria-live="polite">
+            <p>{fetching ? 'Henter nye tal …' : line}</p>
+            {problem && !fetching && <p>{problem}</p>}
+          </div>
+          {isOwner && (
+            <button type="button" aria-label="Hent nye tal" disabled={fetching} onClick={fetchNow} className="inline-flex size-sp-target shrink-0 items-center justify-center rounded-full bg-sp-surface text-sp-ink active:bg-sp-track disabled:opacity-60">
+              <Icon icon={RefreshCw} size={18} className={cn(fetching && 'motion-safe:animate-spin')} />
+            </button>
+          )}
+        </div>
+      )}
       {body}
       {isOwner && householdId && status === 'ready' && <SharingSettings householdId={householdId} person={me} />}
     </div>

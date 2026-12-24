@@ -193,3 +193,13 @@ export function habitLogs(habits: readonly Habit[], completions: readonly Comple
       dates: new Set(completions.filter((c) => c.habitId === h.id && c.completedBy === me).map((c) => c.date)),
     }));
 }
+
+/**
+ * Why there is no restitution for a day, so an empty ring says what it needs. `night` only when the day has other detail:
+ * without any detail at all in the history, the richer numbers have not been fetched yet.
+ */
+export function missingRecovery(days: readonly DayView[]): string {
+  return days.some((d) => d.detail)
+    ? 'Der er ingen måling fra natten. Restitution kræver, at uret eller ringen registrerer din søvn.'
+    : 'Restitution, belastning og søvnfaser er ikke hentet endnu. De kommer med næste synkronisering.';
+}

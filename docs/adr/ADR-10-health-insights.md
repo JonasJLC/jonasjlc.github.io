@@ -20,6 +20,7 @@ Option 3. `src/components/strandparken/lib/health/` holds pure functions over th
 `plan.ts`, `patterns.ts`, `together.ts` and `overview.ts`. Nothing is sent anywhere, and no score is stored.
 
 - **Own normal.** Every body signal is compared with the person's own last 60 days (at least 7 nights), as distance from the mean in standard deviations, with a smallest spread per signal so a steady person is not alarmed by one beat. HRV is compared on a log scale, because it is skewed.
+- **Only measured nights.** A watch that is off at night still reports a resting pulse, from the waking hours and higher. Such days give no restitution and are not part of the normal; the day strip then shows belastning.
 - **The cycle.** After ovulation resting pulse and temperature rise and HRV falls without anything being wrong [1]. When the day of the cycle is known, a night is compared with nights from the same half (120 days back, at least 7 nights). A viewer who may not see the cycle gets scores worked out without it, so the same day can score a little differently for the two people. The page never hints at why.
 - **Tegn på pres:** all the night's signals weighed together into none, small or clear signs. Several small shifts the same way count, one alone does not. The text says that something has moved, not why. Needs three signals with a baseline.
 - **HRV over the week:** the 7-day mean against 60 days, half a standard deviation each way, as in HRV-guided training. Not shown when the cycle is known, since the week then drifts by itself.

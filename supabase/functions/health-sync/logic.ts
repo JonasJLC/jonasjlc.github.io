@@ -24,6 +24,15 @@ export const BACKFILL_STEP = 84;
 export const SelfInput = z.object({ mode: z.literal('self'), force: z.boolean().optional() });
 export const AllInput = z.object({ mode: z.literal('all'), hours: z.array(z.number().int().min(0).max(23)).max(24).optional() });
 
+/**
+ * True when the bearer is the cron secret. Only a token of that shape (64 hex characters) is sent to `check`, so a member's
+ * sign-in token never is, and app requests cost no extra database call.
+ */
+export async function isCronRequest(req: Request, check: (secret: string) => Promise<boolean>): Promise<boolean> {
+  const bearer = req.headers.get('Authorization')?.match(/^Bearer\s+([0-9a-f]{64})$/i)?.[1];
+  return req.method === 'POST' && !!bearer && (await check(bearer));
+}
+
 export interface SyncDeps {
   db: HealthDb;
   sources: Partial<Record<ProviderId, HealthSource>>;
