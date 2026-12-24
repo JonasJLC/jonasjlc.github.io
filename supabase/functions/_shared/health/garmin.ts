@@ -23,6 +23,32 @@ export interface GarminDeps {
   key: () => Promise<CryptoKey>;
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   now: () => number;
+  wait: (ms: number) => Promise<void>;
+}
+
+/** Waits before the second and third try. Garmin now and then answers 5xx for a moment, and the next sync can be hours away. */
+const RETRY_MS = [1_000, 3_000];
+
+/**
+ * One request, tried again when Garmin fails or cannot be reached. Every other answer goes back to the caller at once. What
+ * went wrong is logged by data set and status, never with a value or the address, which holds dates.
+ */
+async function send(deps: Pick<GarminDeps, 'fetch' | 'wait'>, name: string, url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let status: number | string;
+    try {
+      const res = await deps.fetch(url, init);
+      if (res.status < 500) return res;
+      status = res.status;
+      await res.body?.cancel().catch(() => {});
+    } catch (e) {
+      status = e instanceof Error ? e.name : 'network';
+    }
+    console.warn(JSON.stringify({ fn: 'garmin', call: name, status, attempt: attempt + 1 }));
+    // A timeout has already taken its 15 seconds, so it gets one more try and not two.
+    if (attempt >= RETRY_MS.length || (status === 'TimeoutError' && attempt > 0)) throw new HttpError(502, 'upstream');
+    await deps.wait(RETRY_MS[attempt]);
+  }
 }
 
 const UA = { 'User-Agent': 'Strandparken/1.0' };
@@ -31,13 +57,8 @@ const UA = { 'User-Agent': 'Strandparken/1.0' };
 export const isGarminKey = (k: string) => /^[\x21-\x7e]{16,2048}$/.test(k);
 
 /** Key → 24 h access token, which Garmin sends as plain text (a bare JWT, not JSON). A rejected key (expired or deleted in Garmin Connect) is `reconnect`. */
-export async function garminAccessToken(deps: Pick<GarminDeps, 'fetch'>, apiKey: string): Promise<string> {
-  let res: Response;
-  try {
-    res = await deps.fetch(GARMIN_TOKEN, { method: 'POST', headers: { ...UA, Accept: '*/*', Authorization: `ApiKey ${apiKey}` } });
-  } catch {
-    throw new HttpError(502, 'upstream');
-  }
+export async function garminAccessToken(deps: Pick<GarminDeps, 'fetch' | 'wait'>, apiKey: string): Promise<string> {
+  const res = await send(deps, 'token', GARMIN_TOKEN, { method: 'POST', headers: { ...UA, Accept: '*/*', Authorization: `ApiKey ${apiKey}` } });
   if (res.status === 400 || res.status === 401 || res.status === 403) throw new HttpError(409, 'reconnect');
   if (!res.ok) throw new HttpError(502, 'upstream');
   const token = (await res.text().catch(() => '')).trim();
@@ -83,18 +104,13 @@ export function mapGarmin(steps: GarminSteps[], sleeps: GarminSleep[], from: str
 }
 
 /** One GET that returns a list. 'missing' when the path does not exist; no content is an empty list. */
-async function list<T>(deps: GarminDeps, token: string, path: string): Promise<T[] | 'missing'> {
-  let res: Response;
-  try {
-    res = await deps.fetch(`${GARMIN_API}${path}`, { headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${token}` } });
-  } catch {
-    throw new HttpError(502, 'upstream');
-  }
+async function list<T>(deps: GarminDeps, token: string, name: string, path: string): Promise<T[] | 'missing'> {
+  const res = await send(deps, name, `${GARMIN_API}${path}`, { headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${token}` } });
   if (res.status === 204) return [];
   if (res.status === 404 || res.status === 405) return 'missing';
   if (res.status === 401 || res.status === 403) throw new HttpError(409, 'reconnect');
   if (res.status === 429) throw new HttpError(429, 'rate_limited');
-  if (!res.ok) throw new HttpError(502, 'upstream');
+  if (!res.ok) throw new HttpError(502, `http_${res.status}`);
   const body = await res.json().catch(() => null);
   if (!Array.isArray(body)) throw new HttpError(502, 'garmin_shape');
   return body as T[];
@@ -127,8 +143,8 @@ async function extra<T>(name: string, load: () => Promise<T[]>): Promise<T[]> {
 }
 
 /** A GET whose list sits under `key` in an object (`{ data: [...] }`). */
-async function wrapped<T>(deps: GarminDeps, token: string, path: string, key: string): Promise<T[]> {
-  const res = await deps.fetch(`${GARMIN_API}${path}`, { headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${token}` } });
+async function wrapped<T>(deps: GarminDeps, token: string, name: string, path: string, key: string): Promise<T[]> {
+  const res = await send(deps, name, `${GARMIN_API}${path}`, { headers: { ...UA, Accept: 'application/json', Authorization: `Bearer ${token}` } });
   if (res.status === 204) return [];
   if (!res.ok) throw new HttpError(502, `http_${res.status}`);
   const rows = ((await res.json().catch(() => null)) as Record<string, unknown> | null)?.[key];
@@ -139,17 +155,17 @@ async function wrapped<T>(deps: GarminDeps, token: string, path: string, key: st
 
 async function extras(deps: GarminDeps, token: string, from: string, to: string): Promise<GarminExtras> {
   const range = new URLSearchParams({ startDate: from, endDate: to });
-  const plain = async <T>(path: string) => {
-    const rows = await list<T>(deps, token, path);
+  const plain = async <T>(name: string, path: string) => {
+    const rows = await list<T>(deps, token, name, path);
     if (rows === 'missing') throw new HttpError(502, 'missing');
     return rows;
   };
   const [summaries, hrv, battery, vo2, activities] = await Promise.all([
-    extra('summaries', () => wrapped<GarminSummary>(deps, token, `/usersummary-service/v2/dailysummaries?${range}`, 'data')),
-    extra('hrv', () => wrapped<GarminHrv>(deps, token, `/hrv-service/hrv/daily/${from}/${to}`, 'hrvSummaries')),
-    extra('battery', () => plain<GarminBattery>(`/wellness-service/wellness/bodyBattery/reports/daily?${range}&chunks=${BATTERY_CHUNKS}`)),
-    extra('vo2max', () => plain<GarminVo2>(`/metrics-service/metrics/maxmet/daily/${from}/${to}`)),
-    extra('activities', () => plain<GarminActivity>(`/activitylist-service/activities/search/activities?${range}&limit=200`)),
+    extra('summaries', () => wrapped<GarminSummary>(deps, token, 'summaries', `/usersummary-service/v2/dailysummaries?${range}`, 'data')),
+    extra('hrv', () => wrapped<GarminHrv>(deps, token, 'hrv', `/hrv-service/hrv/daily/${from}/${to}`, 'hrvSummaries')),
+    extra('battery', () => plain<GarminBattery>('battery', `/wellness-service/wellness/bodyBattery/reports/daily?${range}&chunks=${BATTERY_CHUNKS}`)),
+    extra('vo2max', () => plain<GarminVo2>('vo2max', `/metrics-service/metrics/maxmet/daily/${from}/${to}`)),
+    extra('activities', () => plain<GarminActivity>('activities', `/activitylist-service/activities/search/activities?${range}&limit=200`)),
   ]);
   return { ...NO_EXTRAS, summaries, hrv, battery, vo2, activities };
 }
@@ -168,8 +184,8 @@ export function garminSource(deps: GarminDeps): HealthSource {
       const out: HealthDay[] = [];
       for (const w of windows(ctx.from, ctx.to)) {
         const range = new URLSearchParams({ startDate: w.from, endDate: w.to });
-        const steps = await list<GarminSteps>(deps, token, `/usersummary-service/stats/steps/daily/${w.from}/${w.to}`);
-        const sleeps = await list<GarminSleep>(deps, token, `/sleep-service/sleep/dailySleepSummariesByDate?${range}`);
+        const steps = await list<GarminSteps>(deps, token, 'steps', `/usersummary-service/stats/steps/daily/${w.from}/${w.to}`);
+        const sleeps = await list<GarminSleep>(deps, token, 'sleep', `/sleep-service/sleep/dailySleepSummariesByDate?${range}`);
         // One missing path leaves its values null; both missing means Garmin has moved the API.
         if (steps === 'missing' && sleeps === 'missing') throw new HttpError(502, 'garmin_endpoint');
         const nights = sleeps === 'missing' ? [] : sleeps;

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { cycleLength } from '../../lib/health/cycle';
 import { headline, insights, weekReport } from '../../lib/health/insights';
 import type { DayView, Metric } from '../../lib/health/model';
-import { dayLabel, hasData, openingDay, seriesOf, trendMetric } from '../../lib/health/overview';
+import { dayLabel, hasData, missingRecovery, openingDay, seriesOf, trendMetric } from '../../lib/health/overview';
 import { patternNights, patterns, type HabitLog } from '../../lib/health/patterns';
 import { movePlan } from '../../lib/health/plan';
 import {
@@ -82,7 +82,7 @@ export function Overblik({ days, today, hidden, isOwner, name, habits = NO_HABIT
   const steps = day?.steps ?? null;
   const calibrating = m.rec?.provisional
     ? `${isOwner ? 'Appen lærer dit normale at kende' : 'Appen er ved at lære det normale at kende'}: ${Math.min(m.nights + 1, BASELINE_MIN)} af ${BASELINE_MIN} nætter.`
-    : undefined;
+    : isOwner && !m.rec ? missingRecovery(days) : undefined;
 
   return (
     <div className="flex flex-col gap-sp-gap">

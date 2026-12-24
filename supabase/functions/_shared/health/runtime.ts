@@ -27,6 +27,6 @@ export function runtime(): Runtime {
     now,
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
-  const garmin: GarminDeps = { db, key: getKey, fetch: fetchWithTimeout, now };
+  const garmin: GarminDeps = { db, key: getKey, fetch: fetchWithTimeout, now, wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
   return { db, oura, garmin, sources: { oura: ouraSource(oura), garmin: garminSource(garmin) } };
 }
