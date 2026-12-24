@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { HttpError } from '../http.ts';
 import { fakeHealthDb } from '../fakes.ts';
-import { GARMIN_API, GARMIN_TOKEN, garminConnect, garminSource, isGarminKey, mapGarmin, type GarminDeps } from './garmin.ts';
+import { GARMIN_API, GARMIN_TOKEN, garminConnect, garminSource, isGarminKey, mapGarmin, windows, type GarminDeps } from './garmin.ts';
 import { b64, decrypt, randomBytes, tokenKey } from './tokens.ts';
 
 const who = { householdId: 'h1', person: 'b' as const };
@@ -94,7 +94,8 @@ Deno.test('sync exchanges the key each time and asks for the whole range once pe
   await garminConnect(s.deps, who, KEY, null);
   const days = await garminSource(s.deps).fetchDays({ ...who, ...RANGE });
   assert.deepEqual(days.map((d) => [d.date, d.steps, d.sleep_score]), [['2026-11-19', 7500, null], ['2026-11-20', 1200, 77]]);
-  assert.deepEqual(s.calls.map((c) => c.url), [GARMIN_TOKEN, GARMIN_TOKEN, STEPS_URL, SLEEP_URL]);
+  assert.deepEqual(s.calls.slice(0, 4).map((c) => c.url), [GARMIN_TOKEN, GARMIN_TOKEN, STEPS_URL, SLEEP_URL]);
+  assert.equal(s.calls.length, 9, 'and five extras');
   assert.equal((s.calls[2].init?.headers as Record<string, string>).Authorization, `Bearer ${JWT}`);
 });
 
@@ -125,4 +126,28 @@ Deno.test('no content is no days; other answers keep their own error code', asyn
   assert.equal(await code(run(() => new Response('', { status: 401 }))), '409 reconnect');
   assert.equal(await code(run(() => new Response('', { status: 429 }))), '429 rate_limited');
   assert.equal(await code(run(() => Response.json({ message: 'x' }))), '502 garmin_shape');
+});
+
+Deno.test('long ranges are split into windows of 28 days, with one token for all of them', async () => {
+  assert.deepEqual(windows('2026-11-13', '2026-11-20'), [{ from: '2026-11-13', to: '2026-11-20' }]);
+  assert.deepEqual(windows('2026-09-01', '2026-10-01'), [{ from: '2026-09-01', to: '2026-09-28' }, { from: '2026-09-29', to: '2026-10-01' }]);
+  const s = await setup((url) => (url === GARMIN_TOKEN ? happy(url) : Response.json([])));
+  await garminConnect(s.deps, who, KEY, null);
+  await garminSource(s.deps).fetchDays({ ...who, from: '2026-08-21', to: '2026-11-12' });
+  assert.equal(s.calls.filter((c) => c.url === GARMIN_TOKEN).length, 2);
+  assert.equal(s.calls.filter((c) => c.url.includes('/stats/steps/')).length, 3);
+});
+
+Deno.test('extras that fail leave their fields out; the ones that answer are stored in detail', async () => {
+  const s = await setup((url) => {
+    if (url.includes('/hrv-service/')) return Response.json({ hrvSummaries: [{ calendarDate: '2026-11-20', lastNightAvg: 61 }] });
+    if (url.includes('/dailysummaries')) return Response.json({ data: [{ calendarDate: '2026-11-20', heartRate: { restingValue: 47 } }] });
+    if (url.includes('/bodyBattery/')) return new Response('', { status: 500 });
+    if (url.includes('/activities/')) return new Response('', { status: 403 });
+    return happy(url);
+  });
+  await garminConnect(s.deps, who, KEY, null);
+  const days = await garminSource(s.deps).fetchDays({ ...who, ...RANGE });
+  assert.deepEqual(days.at(-1)!.detail, { sleep_detail: { asleep: 450 }, recovery: { hrv: 61, rhr: 47 } });
+  assert.equal(days.at(-1)!.sleep_score, 77);
 });
