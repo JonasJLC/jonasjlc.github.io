@@ -189,6 +189,8 @@ export function garminSource(deps: GarminDeps): HealthSource {
         // One missing path leaves its values null; both missing means Garmin has moved the API.
         if (steps === 'missing' && sleeps === 'missing') throw new HttpError(502, 'garmin_endpoint');
         const nights = sleeps === 'missing' ? [] : sleeps;
+        // Counts only, to tell "Garmin has no night" from "the night has no score", which older watches never give.
+        console.log(JSON.stringify({ fn: 'garmin', call: 'sleep', rows: nights.length, slept: nights.filter((n) => Number(n?.sleepTimeSeconds) > 0).length, scored: nights.filter((n) => typeof n?.sleepScores?.overall?.value === 'number').length }));
         const details = garminDetails(nights, await extras(deps, token, w.from, w.to), curveFrom);
         out.push(...mapGarmin(steps === 'missing' ? [] : steps, nights, w.from, w.to, conn?.stepGoal ?? null, at, details));
       }
