@@ -9,7 +9,7 @@ const TODAY = '2026-12-24';
 
 /**
  * Sundhed › Overblik with made-up numbers, only in `astro dev`. `?kilde=oura` shows the Oura shape, `?dage=3` a person who has
- * just connected, `?begge` the two side by side, `?andre` the other person's page with only the base metrics shared.
+ * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?andre` the other person's page with only the base metrics shared.
  */
 export default function SundhedDemo() {
   const q = new URLSearchParams(window.location.search);
@@ -19,8 +19,11 @@ export default function SundhedDemo() {
   const { days, habits } = useMemo(() => {
     const f = healthFixture(TODAY, 180, source);
     const bare = (d: DayView): DayView => ({ date: d.date, sources: d.sources, sleep_score: d.sleep_score, steps: d.steps, activity: d.activity });
+    // A watch that is only worn by day, until last night.
+    const awake = (d: DayView): DayView => (d.date === TODAY ? d : { ...d, sleep_score: null, detail: { ...d.detail, sleep_detail: undefined, recovery: { rhr: d.detail?.recovery?.rhr } } });
+    const shape = others ? bare : q.has('dagur') ? awake : (d: DayView) => d;
     return {
-      days: f.days.slice(-count).map((d) => (others ? bare(d) : d)),
+      days: f.days.slice(-count).map(shape),
       habits: others ? [] : [{ id: 'demo', title: 'Skærmfri aften', since: f.days[0].date, dates: f.habit }],
     };
   }, [source, count, others]);

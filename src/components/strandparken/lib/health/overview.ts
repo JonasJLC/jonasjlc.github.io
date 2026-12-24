@@ -200,6 +200,6 @@ export function habitLogs(habits: readonly Habit[], completions: readonly Comple
  */
 export function missingRecovery(days: readonly DayView[]): string {
   return days.some((d) => d.detail)
-    ? 'Restitution kræver, at uret eller ringen er på om natten.'
+    ? 'Der er ingen måling fra natten. Restitution kræver, at uret eller ringen registrerer din søvn.'
     : 'Restitution, belastning og søvnfaser er ikke hentet endnu. De kommer med næste synkronisering.';
 }
