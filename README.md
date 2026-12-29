@@ -15,6 +15,7 @@ Personal site for `jonasjlc`, built with Astro 7 and deployed to GitHub Pages fr
 | `/ferie/privatliv/` | Ferieplan privacy policy | No, and `noindex` |
 | `/strandparken/` | Strandparken, a household app (React) | No, and `noindex` |
 | `/aeropress/` | AeroPress brew guide with timer, one self-contained file: `public/aeropress/index.html` | No, and `noindex` |
+| `/nytaarstale/` | Tip en 13'er for the King's New Year speech, two players on one phone, one self-contained file: `public/nytaarstale/index.html` | No, and `noindex` |
 | `/jeopardy/` | AI Jeopardy (New Year 2025), built in a sibling project | Via `site.ts` |
 | `/jeopardy/2026/` | AI Jeopardy (New Year 2026), same project | No |
 
