@@ -16,6 +16,8 @@ The iPhone widget for `/strandparken/` is `scriptable/strandparken-today.js`, a 
 
 The AeroPress brew guide at `/aeropress/` is one self-contained static file, `public/aeropress/index.html` (inline styles, script and fonts; edit it directly). It is unlisted (noindex) and must not be linked from the homepage unless asked.
 
+The New Year speech game at `/nytaarstale/` is one self-contained static file, `public/nytaarstale/index.html` (the 13 questions are the `Q` array in its script). It keeps its state in local storage under `nytaarstale-13-v1`. It is unlisted (noindex) and must not be linked from the homepage unless asked.
+
 `public/jeopardy/` contains generated output from the sibling Jeopardy project. Do not edit it directly. Optional gift images belong in `public/gave/assets/` and must be locally hosted and optimized.
 
 ## Rules
