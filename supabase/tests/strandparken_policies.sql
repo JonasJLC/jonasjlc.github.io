@@ -652,6 +652,42 @@ set local role authenticated;
 select pg_temp.try('food: a member of nothing cannot log', '42501',
   $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd04","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
 
+-- Reservations (ADR-13): Jonas (U1) decides for his own days; Camilla (U4) sees them only when shared.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('reservations: own day', 'ok',
+  $$insert into public.sp_kcal_reservations (household_id, person, date, kcal, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', '2027-01-16', 400, 'Fest')$$);
+select pg_temp.try('reservations: changed to no thanks', 'ok',
+  $$insert into public.sp_kcal_reservations (household_id, person, date, kcal, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', '2027-01-16', 0, 'Fest') on conflict (household_id, person, date) do update set kcal = excluded.kcal$$);
+select pg_temp.try('reservations: more than the limit', '23514',
+  $$insert into public.sp_kcal_reservations (household_id, person, date, kcal, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', '2027-01-17', 5000, 'Fest')$$);
+select pg_temp.try('reservations: not for the other person', '42501',
+  $$insert into public.sp_kcal_reservations (household_id, person, date, kcal, reason) values ('00000000-0000-0000-0000-0000000000a1', 'a', '2027-01-16', 400, 'Fest')$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'reservations: a shared day is seen', '1', count(*)::text from public.sp_kcal_reservations;
+with u as (update public.sp_kcal_reservations set kcal = 1 returning 1)
+  insert into r select 'reservations: shared is read only', '0', count(*)::text from u;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('reservations: the owner stops sharing', 'ok',
+  $$update public.sp_health_sharing set shared = false where person = 'b' and metric = 'plan'$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'reservations: private again', '0', count(*)::text from public.sp_kcal_reservations;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'reservations: another household sees none', '0', count(*)::text from public.sp_kcal_reservations;
+
 -- Another household (U2)
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
@@ -698,6 +734,7 @@ select pg_temp.try('anon cannot read the to-dos', '42501', $$select * from publi
 select pg_temp.try('anon cannot read weigh-ins', '42501', $$select * from public.sp_weights$$);
 select pg_temp.try('anon cannot read meals', '42501', $$select * from public.sp_meals$$);
 select pg_temp.try('anon cannot log a meal', '42501', $$select public.sp_save_meal('{}', '[]')$$);
+select pg_temp.try('anon cannot read reservations', '42501', $$select * from public.sp_kcal_reservations$$);
 select pg_temp.try('anon cannot read habits','42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);

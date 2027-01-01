@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { notify } from '../../ui/toast';
+import { currentWeight, validate, type Weight } from '../budget/model';
+import { loadPlan, loadWeights, type Plan } from '../budget/repo';
+import { type Favorite, type Food, type Item, type Meal, type WeekData } from '../food/model';
+import { deleteFavorite, deleteMeal, loadFavorites, loadFoods, loadMeals, lookUpBarcode, saveFavorite, saveMeal, type MealDraft } from '../food/repo';
+import { setSharing } from '../health/repo';
+import type { DayView } from '../health/model';
+import { useHealth } from '../health/use-health';
+import { addDays, mondayOf, type IsoDate } from '../madplan/dates';
+import type { Person } from '../people';
+import type { Reservation } from './model';
+import { loadPlanSharing, loadReservations, saveReservation } from './repo';
+
+/** Everything is loaded this far back: enough for "recently used", last week, and filling in a forgotten day. */
+export const DAYS_BACK = 30;
+const FAILED = 'Det lykkedes ikke. Prøv igen.';
+
+/** What the log sheet needs from the network; the demo passes stand-ins. */
+export type LogActions = {
+  foods: () => Promise<Food[]>;
+  lookUp: (code: string) => Promise<{ food: Food; g: number } | null>;
+  /** The three return false after telling the person that it failed. */
+  save: (meal: MealDraft) => Promise<boolean>;
+  addFavorite: (name: string, items: Item[]) => Promise<boolean>;
+  removeFavorite: (favorite: Favorite) => Promise<boolean>;
+  remove: (meal: Meal) => void;
+};
+export type UgeActions = LogActions & { reserve: (r: Reservation) => Promise<boolean>; share: (on: boolean) => Promise<boolean> };
+
+export type UgeData = {
+  plan: Plan | null; weights: Weight[]; meals: Meal[]; favorites: Favorite[]; reservations: Reservation[];
+  /** Does the viewed person share with the other? Null: not asked yet. */
+  shares: boolean | null;
+};
+export type Uge = { status: 'loading' | 'ready' | 'error'; data: UgeData; health: DayView[]; hiddenActive: boolean; actions: UgeActions };
+
+const nothing: UgeData = { plan: null, weights: [], meals: [], favorites: [], reservations: [], shares: null };
+
+/** One person's weeks. The database leaves out what the other person does not share. */
+export function useUge(householdId: string | null, person: Person, me: Person, today: IsoDate): Uge {
+  const [state, setState] = useState<{ status: Uge['status']; data: UgeData }>({ status: 'loading', data: nothing });
+  const health = useHealth(householdId, person, DAYS_BACK + 1);
+  const from = addDays(today, -DAYS_BACK);
+  const patch = useCallback((fn: (d: UgeData) => Partial<UgeData>) => setState((s) => ({ ...s, data: { ...s.data, ...fn(s.data) } })), []);
+
+  useEffect(() => {
+    if (!householdId) return;
+    let gone = false;
+    setState({ status: 'loading', data: nothing });
+    Promise.all([
+      loadPlan(person, today), loadWeights(person, today), loadMeals(from, today), person === me ? loadFavorites(person) : [],
+      loadReservations(person, from, addDays(mondayOf(today), 6)), loadPlanSharing(),
+    ]).then(([plan, weights, meals, favorites, reservations, shares]) => {
+      if (!gone) setState({ status: 'ready', data: { plan, weights, meals, favorites, reservations, shares: shares(person) } });
+    }).catch(() => { if (!gone) setState({ status: 'error', data: nothing }); });
+    return () => { gone = true; };
+  }, [householdId, person, me, today, from]);
+
+  const actions = useMemo<UgeActions>(() => {
+    const attempt = async (work: () => Promise<void>, done?: string) => {
+      try {
+        await work();
+        if (done) notify(done);
+        return true;
+      } catch {
+        notify(FAILED);
+        return false;
+      }
+    };
+    const reloadMeals = async () => { const meals = await loadMeals(from, today); patch(() => ({ meals })); };
+    return {
+      foods: loadFoods,
+      lookUp: lookUpBarcode,
+      save: async (meal) => {
+        if (!(await attempt(() => saveMeal(meal), 'Måltidet er gemt.'))) return false;
+        // It is saved even if the list cannot be read again, so the sheet must not offer to save it once more.
+        await attempt(reloadMeals);
+        return true;
+      },
+      addFavorite: (name, items) => attempt(async () => {
+        const f = await saveFavorite(householdId!, me, name, items);
+        patch((d) => ({ favorites: [...d.favorites, f].sort((a, b) => a.name.localeCompare(b.name, 'da')) }));
+      }, 'Gemt som favorit.'),
+      removeFavorite: (f) => attempt(async () => {
+        await deleteFavorite(f.id);
+        patch((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) }));
+      }, 'Favoritten er slettet.'),
+      remove: (meal) => void attempt(async () => {
+        await deleteMeal(meal.id);
+        patch((d) => ({ meals: d.meals.filter((m) => m.id !== meal.id) }));
+        notify('Måltidet er slettet.', { onUndo: () => void attempt(async () => { await saveMeal(meal); await reloadMeals(); }) });
+      }),
+      reserve: (r) => attempt(async () => {
+        await saveReservation(householdId!, me, r);
+        patch((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] }));
+      }, r.kcal > 0 ? `${r.kcal} kcal er sat af.` : undefined),
+      share: (on) => attempt(async () => {
+        await setSharing(householdId!, me, 'plan', on);
+        patch(() => ({ shares: on }));
+      }, on ? 'Delingen er slået til.' : undefined),
+    };
+  }, [householdId, me, today, from, patch]);
+
+  return { ...state, health: health.days, hiddenActive: health.hidden.includes('training'), actions };
+}
+
+/** What the budget is worked out from, or null without a saved, valid goal. */
+export function weekData(d: UgeData, health: readonly DayView[], person: Person, today: IsoDate): WeekData | null {
+  if (!d.plan?.saved || !validate(d.plan.profile, d.plan.goal, today).ok) return null;
+  return {
+    profile: d.plan.profile, goal: d.plan.goal, weightKg: currentWeight(d.weights, d.plan.goal, today), meals: d.meals, person,
+    active: Object.fromEntries(health.flatMap((h) => { const k = h.detail?.training?.active_kcal; return k === undefined ? [] : [[h.date, k]]; })),
+    reserved: Object.fromEntries(d.reservations.map((r) => [r.date, r.kcal])),
+  };
+}

@@ -88,8 +88,9 @@ test('broken ingredients from the database are dropped', () => {
 
 test('the week counts what was logged', () => {
   const { profile, goal } = readForm({ ...emptyForm, birthYear: '1990', height: '170', weight: '75', target: '70' }, null, '2027-01-04');
-  const empty = weekFor(profile, goal, 75, [], 'jonas', {}, '2027-01-04');
-  const week = weekFor(profile, goal, 75, [meal('2027-01-04', '08:00', 'breakfast', [item('a', 300)])], 'jonas', {}, '2027-01-04');
+  const empty = weekFor({ profile, goal, weightKg: 75, meals: [], person: 'jonas', active: {}, reserved: {} }, '2027-01-04');
+  const meals = [meal('2027-01-04', '08:00', 'breakfast', [item('a', 300)])];
+  const week = weekFor({ profile, goal, weightKg: 75, meals, person: 'jonas', active: {}, reserved: {} }, '2027-01-04');
   assert.equal(week.leftToday, empty.leftToday! - 300);
   assert.equal(week.left, empty.left - 300);
 });

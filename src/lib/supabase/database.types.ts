@@ -179,6 +179,12 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_kcal_reservations: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; date: string; kcal: number; reason: string };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; date: string; kcal: number; reason: string };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; date?: string; kcal?: number; reason?: string };
+        Relationships: Rel[];
+      };
       sp_meals: {
         Row: { created_at: string; created_by: string | null; updated_at: string; id: string; household_id: string; date: string; time: string; type: string; source: string; title: string; confidence: string; recipe_id: string | null; total_g: number; items: Json };
         Insert: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id: string; date: string; time: string; type: string; source: string; title: string; confidence: string; recipe_id?: string | null; total_g: number; items: Json };

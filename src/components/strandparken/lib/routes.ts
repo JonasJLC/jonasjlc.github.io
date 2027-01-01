@@ -86,21 +86,31 @@ export const madplanDayHref = (date: IsoDate) => `#madplan/${date}/dag`;
 export const madplanDay = (path: readonly string[]): IsoDate | null => (path[1] === 'dag' && isIsoDate(path[0] ?? '') ? path[0] : null);
 
 /** The panels of Sundhed, in segmented-control order. */
-export const sundhedTabs = ['data', 'mad', 'vaner', 'maal'] as const;
+export const sundhedTabs = ['uge', 'data', 'vaner', 'maal'] as const;
 export type SundhedTab = (typeof sundhedTabs)[number];
 
 /** Whose numbers Sundhed shows: one person, or the two side by side. */
 export type SundhedWho = Person | 'begge';
 
-/** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Data. */
+const isPerson = (s: string | undefined): s is Person => s === 'camilla' || s === 'jonas';
+
+/** `#sundhed/dag/2027-01-14/jonas`: that day's details, which belong to Ugen. Without a person it is the signed-in person's. */
+export const sundhedDagHref = (date: IsoDate, person?: Person) => `#sundhed/dag/${date}${person ? `/${person}` : ''}`;
+export const sundhedUgeHref = (person?: Person) => (person ? `#sundhed/uge/${person}` : '#sundhed/uge');
+
+/** The day the Sundhed sub-path opens, or null. */
+export const sundhedDay = (path: readonly string[]): IsoDate | null => (path[0] === 'dag' && isIsoDate(path[1] ?? '') ? path[1] : null);
+
+/** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Ugen. */
 export function parseSundhedPath(path: readonly string[]): { tab: SundhedTab; person: SundhedWho | null } {
-  const tab: SundhedTab = sundhedTabs.find((t) => t === path[0]) ?? 'data';
-  const person = tab === 'data' && (path[1] === 'camilla' || path[1] === 'jonas' || path[1] === 'begge') ? path[1] : null;
+  const tab: SundhedTab = sundhedTabs.find((t) => t === path[0]) ?? 'uge';
+  const who = path[0] === 'dag' ? path[2] : path[1];
+  const person = (tab === 'data' || tab === 'uge') && isPerson(who) ? who : tab === 'data' && who === 'begge' ? who : null;
   return { tab, person };
 }
 
 /** Deep link to a person's health data (idea 12 links here from Jeres dag). Without a person it opens the signed-in person's. */
-export const sundhedHref = (person?: SundhedWho | null) => (person ? `#sundhed/data/${person}` : '#sundhed');
+export const sundhedHref = (person?: SundhedWho | null) => (person ? `#sundhed/data/${person}` : '#sundhed/data');
 
 /** Idea 15's panel. */
 export const sundhedVanerHref = () => '#sundhed/vaner';

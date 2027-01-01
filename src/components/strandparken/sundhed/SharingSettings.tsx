@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { METRICS, type Metric } from '../lib/health/model';
-import { setSharing } from '../lib/health/repo';
+import { loadSharing, setSharing } from '../lib/health/repo';
 import { useHealthSettings } from '../lib/health/use-health';
-import { people, type Person } from '../lib/people';
+import { keyFromPerson, people, type Person } from '../lib/people';
 import { Card, CardRow } from '../ui/card';
 import { Switch } from '../ui/switch';
 import { notify } from '../ui/toast';
@@ -29,11 +29,18 @@ export function SharingSettings({ householdId, person }: { householdId: string; 
   const otherName = people[other].name;
   const { sharing, status } = useHealthSettings(householdId, person);
   const [values, setValues] = useState<Record<Metric, boolean> | null>(null);
-  const [busy, setBusy] = useState<Metric | null>(null);
+  const [busy, setBusy] = useState<Metric | 'plan' | null>(null);
+  const [plan, setPlan] = useState(false);
 
   useEffect(() => {
     if (status === 'ready') setValues(sharing.values);
   }, [status, sharing]);
+
+  useEffect(() => {
+    let gone = false;
+    loadSharing().then((rows) => { if (!gone) setPlan(rows.some((r) => r.person === keyFromPerson(person) && r.metric === 'plan' && r.shared)); }).catch(() => {});
+    return () => { gone = true; };
+  }, [person]);
 
   if (status === 'error') return null;
   if (!values) return <div aria-busy="true" aria-label="Henter deling" className="h-40 rounded-sp-card bg-sp-surface" />;
@@ -52,6 +59,19 @@ export function SharingSettings({ householdId, person }: { householdId: string; 
     }
   };
 
+  const togglePlan = async (on: boolean) => {
+    setPlan(on);
+    setBusy('plan');
+    try {
+      await setSharing(householdId, person, 'plan', on);
+    } catch {
+      setPlan(!on);
+      notify('Kunne ikke gemme. Prøv igen.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section aria-labelledby="sharing-title" className="flex flex-col gap-2">
       <h2 id="sharing-title" className="sp-title-section">Hvad må {otherName} se?</h2>
@@ -61,6 +81,9 @@ export function SharingSettings({ householdId, person }: { householdId: string; 
             <Switch label={labelFor(m, otherName)} checked={values[m]} disabled={busy === m} onCheckedChange={(on) => void toggle(m, on)} />
           </CardRow>
         ))}
+        <CardRow>
+          <Switch label={`Vis min mad, vægt og mit mål for ${otherName}`} checked={plan} disabled={busy === 'plan'} onCheckedChange={(on) => void togglePlan(on)} />
+        </CardRow>
       </Card>
       <p className="sp-small text-sp-muted">Du bestemmer selv. Du kan ændre det når som helst.</p>
     </section>

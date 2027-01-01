@@ -55,4 +55,4 @@ Both are credited at the bottom of the log sheet.
 
 ## How this is checked
 
-`tests/strandparken-food.test.ts`, `supabase/tests/strandparken_policies.sql`, and `/strandparken/sundhed-demo?mad` in `astro dev`.
+`tests/strandparken-food.test.ts`, `supabase/tests/strandparken_policies.sql`, and `/strandparken/sundhed-demo?uge` in `astro dev`.

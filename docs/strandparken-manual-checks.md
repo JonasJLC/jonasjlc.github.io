@@ -8,7 +8,15 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
-## Sundhed: food log in Mad (1 Jan 2027, ADR-12)
+## Sundhed: Ugen and a day's details (1 Jan 2027, ADR-13)
+
+- [ ] `strandparken_reservations` applied to production before the merge, and its policy checks run there (rolled back).
+- [ ] `calendar` and `widget-today` deployed (both read seven days of calendar now). Hjem still shows only today and tomorrow.
+- [ ] Sundhed opens on Ugen. Tap a day, go to the next day, and press Back: the week is shown again.
+- [ ] A calendar event this week called "Middag hos …" gives a suggestion. "Sæt af" makes that day's bar higher and the others lower.
+- [ ] Both say yes to sharing. Each can open the other's Ugen and a day, and cannot change anything there.
+
+## Sundhed: food log in Ugen (1 Jan 2027, ADR-12)
 
 - [x] `20270101133522_strandparken_food_log` applied to production (1 Jan), and 21 of its policy checks passed there (rolled back).
 - [ ] Log a lunch from search, change the grams, and save. It is still there after a refresh, and what is left today has gone down.

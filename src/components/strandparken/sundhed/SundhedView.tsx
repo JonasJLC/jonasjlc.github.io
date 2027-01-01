@@ -1,30 +1,35 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ActiveKcal } from '../lib/food/model';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useHabits } from '../lib/habits/use-habits';
 import type { Habit } from '../lib/habits/model';
 import { availableMetrics } from '../lib/habits/view';
 import { useHealth } from '../lib/health/use-health';
 import { keyFromPerson, people, type Person } from '../lib/people';
-import { parseSundhedPath, sundhedHref, sundhedTabs, type SundhedTab, type SundhedWho } from '../lib/routes';
+import { parseSundhedPath, sundhedDagHref, sundhedDay, sundhedHref, sundhedTabs, sundhedUgeHref, type SundhedTab, type SundhedWho } from '../lib/routes';
 import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { BeggePanel, DataPanel } from './DataPanel';
 import { HabitSheet } from './HabitSheet';
 import { MaalPanel } from './MaalPanel';
-import { MadPanel } from './MadPanel';
+import { UgePanel } from './UgePanel';
 import { VanerPanel, type VanerPanelProps } from './VanerPanel';
 
 type Props = { path: string[]; person: Person; householdId: string | null };
 
-type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => void; vaner: VanerPanelProps; active: ActiveKcal };
+type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => void; vaner: VanerPanelProps; habits: ReturnType<typeof useHabits> };
 
 /**
  * One entry per Sundhed panel, in `sundhedTabs` order. The segmented control is drawn when there are two or more. "Vaner"
  * (idea 15) brings its `+` as the `headerAction`, which opens the habit sheet.
  */
 const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps) => ReactNode; headerAction?: (p: { onNew: () => void }) => ReactNode }>> = {
+  uge: {
+    label: 'Ugen',
+    panel: ({ householdId, person, viewed, onPerson, path, habits }) => (
+      <UgePanel householdId={householdId} me={person} person={viewed === 'begge' ? person : viewed} onPerson={onPerson} day={sundhedDay(path)} habits={habits} />
+    ),
+  },
   data: {
     label: 'Overblik',
     panel: ({ householdId, person, viewed, onPerson, vaner }) => (
@@ -38,10 +43,6 @@ const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps)
         {viewed === 'begge' ? <BeggePanel householdId={householdId} me={person} /> : <DataPanel householdId={householdId} person={viewed} me={person} habits={vaner.state} />}
       </div>
     ),
-  },
-  mad: {
-    label: 'Mad',
-    panel: ({ householdId, person, active }) => <MadPanel householdId={householdId} person={person} active={active} />,
   },
   maal: {
     label: 'Mål',
@@ -62,12 +63,12 @@ const available = sundhedTabs.filter((t) => panels[t]);
 const options = available.map((value) => ({ value, label: panels[value]!.label }));
 
 /**
- * Sundhed: title, a header slot (idea 15's `+`), and the panels. The route is `#sundhed`, `#sundhed/data/<person>` and later
- * `#sundhed/vaner`. Switching person uses `replaceState` so Back leaves Sundhed and a refresh keeps the choice.
+ * Sundhed: title, a header slot (idea 15's `+`), and the panels. The routes are `#sundhed` (Ugen), `#sundhed/dag/<date>/<person>`,
+ * `#sundhed/data/<person>`, `#sundhed/vaner` and `#sundhed/maal`. Switching person uses `replaceState` so Back leaves Sundhed and a refresh keeps the choice.
  */
 export function SundhedView(props: Props) {
   const route = parseSundhedPath(props.path);
-  const requested: SundhedTab = available.includes(route.tab) ? route.tab : 'data';
+  const requested: SundhedTab = available.includes(route.tab) ? route.tab : 'uge';
   const [tab, setTab] = useState<SundhedTab>(requested);
   const [viewed, setViewed] = useState<SundhedWho>(route.person ?? props.person);
   // The habits live here, not in the panel, so the header `+` and the edit button in the history can open the one sheet.
@@ -79,20 +80,19 @@ export function SundhedView(props: Props) {
   useEffect(() => setTab(requested), [requested]);
   useEffect(() => setViewed(route.person ?? props.person), [route.person, props.person]);
 
+  const day = sundhedDay(props.path);
+  // On a day the path below the view matters, so the address really changes; elsewhere it is only rewritten (no scroll).
+  const rewrite = (href: string) => (day ? window.location.replace(href) : history.replaceState(null, '', href));
   const selectPerson = (p: SundhedWho) => {
-    history.replaceState(null, '', sundhedHref(p));
+    const own = p === 'begge' ? undefined : p;
+    rewrite(tab === 'data' ? sundhedHref(p) : day ? sundhedDagHref(day, own) : sundhedUgeHref(own));
     setViewed(p);
   };
   const selectTab = (value: string) => {
-    const next: SundhedTab = available.find((t) => t === value) ?? 'data';
-    history.replaceState(null, '', next === 'data' ? sundhedHref(viewed) : `#sundhed/${next}`);
+    const next: SundhedTab = available.find((t) => t === value) ?? 'uge';
+    rewrite(next === 'data' ? sundhedHref(viewed) : next === 'uge' && viewed !== 'begge' ? sundhedUgeHref(viewed) : `#sundhed/${next}`);
     setTab(next);
   };
-
-  const active = useMemo<ActiveKcal>(() => Object.fromEntries(health.days.flatMap((d) => {
-    const kcal = d.detail?.training?.active_kcal;
-    return kcal === undefined ? [] : [[d.date, kcal]];
-  })), [health.days]);
 
   const openEditor = (habit: Habit | null) => {
     if (tab !== 'vaner') selectTab('vaner');
@@ -106,7 +106,7 @@ export function SundhedView(props: Props) {
     onNew: () => openEditor(null), onEdit: (h) => openEditor(h),
   };
 
-  const body = (value: SundhedTab) => panels[value]!.panel({ ...props, viewed, onPerson: selectPerson, vaner, active });
+  const body = (value: SundhedTab) => panels[value]!.panel({ ...props, viewed, onPerson: selectPerson, vaner, habits });
 
   return (
     <div className="flex flex-col gap-sp-gap">
@@ -126,7 +126,7 @@ export function SundhedView(props: Props) {
           ))}
         </SegmentedControl>
       ) : (
-        body('data')
+        body('uge')
       )}
       <HabitSheet
         open={editor !== null}

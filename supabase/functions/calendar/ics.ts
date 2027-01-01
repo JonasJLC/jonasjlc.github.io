@@ -1,4 +1,4 @@
-// iCal parsing for the calendar widget (Idé 7). Only today and tomorrow in Europe/Copenhagen (design D53) are expanded:
+// iCal parsing for the calendar widget (Idé 7). Only a few days from today in Europe/Copenhagen are expanded:
 // an edge function has a small CPU budget, and a Google feed can hold years of history. ical.js (Mozilla's parser) does
 // RRULE, EXDATE, RECURRENCE-ID overrides and VTIMEZONE, which these feeds all use.
 import ICAL from 'npm:ical.js@2.2.1';
