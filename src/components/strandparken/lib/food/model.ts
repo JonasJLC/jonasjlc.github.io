@@ -183,9 +183,9 @@ export function readItems(json: unknown): Item[] {
   });
 }
 
-/** Typed-in foods are a guess; looked-up ones with entered grams are not. A photo is never better than medium. */
-export function confidenceFor(source: MealSource, items: readonly Item[]): Confidence {
+/** Typed-in foods are a guess; looked-up ones with entered grams are not. A photo is never better than medium, and low when something in it was `unsure`. */
+export function confidenceFor(source: MealSource, items: readonly Item[], unsure = false): Confidence {
   const guessed = items.filter((i) => i.ref === null).length;
-  if (source === 'photo') return guessed > 0 ? 'low' : 'medium';
+  if (source === 'photo') return guessed > 0 || unsure ? 'low' : 'medium';
   return guessed > 0 ? 'medium' : 'high';
 }

@@ -4,6 +4,8 @@ import { currentWeight, validate, type Weight } from '../budget/model';
 import { loadPlan, loadWeights, type Plan } from '../budget/repo';
 import { type Favorite, type Food, type Item, type Meal, type WeekData } from '../food/model';
 import { deleteFavorite, deleteMeal, deletePot, loadFavorites, loadFoods, loadMeals, loadPots, lookUpBarcode, saveFavorite, saveMeal, savePot, type MealDraft } from '../food/repo';
+import type { PhotoMeal } from '../food/photo';
+import { readMealPhoto } from '../food/photo-client';
 import type { Pot } from '../food/recipe';
 import { loadHealth, setSharing } from '../health/repo';
 import { toHealthView, type DayView } from '../health/model';
@@ -23,6 +25,8 @@ const FAILED = 'Det lykkedes ikke. Prøv igen.';
 export type LogActions = {
   foods: () => Promise<Food[]>;
   lookUp: (code: string) => Promise<{ food: Food; g: number } | null>;
+  /** Names and grams from a photo. Throws `PhotoError` with a text for the person. */
+  readPhoto: (file: File) => Promise<PhotoMeal>;
   /** The three return false after telling the person that it failed. */
   save: (meal: MealDraft) => Promise<boolean>;
   addFavorite: (name: string, items: Item[]) => Promise<boolean>;
@@ -93,6 +97,7 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
     return {
       foods: loadFoods,
       lookUp: lookUpBarcode,
+      readPhoto: readMealPhoto,
       save: async (meal) => {
         if (!(await attempt(() => saveMeal(meal), 'Måltidet er gemt.'))) return false;
         // It is saved even if the list cannot be read again, so the sheet must not offer to save it once more.

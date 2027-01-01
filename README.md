@@ -77,7 +77,7 @@ The app asks for Google sign-in and shows content only to invited accounts. The 
 
 ## Strandparken (`/strandparken/`)
 
-A household app with five views, kept in the URL hash so a refresh or shared link opens the same screen: `#hjem`, `#madplan` (meal plan), `#indkob` (shopping list), `#sundhed` (scores, insights and trends from Garmin and Oura, the week's kcal budget with a food log and each day as a timeline, goals, and habits; ADR-10 to ADR-16) and `#opskrifter` (recipes). Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Recipes can be imported from pasted text, a screenshot or a link, and the meal plan can ask for an AI dinner suggestion. Forslag (wishes for the app, sent to GitHub as issues) opens from the Indstillinger sheet at `#hjem/forslag`.
+A household app with five views, kept in the URL hash so a refresh or shared link opens the same screen: `#hjem`, `#madplan` (meal plan), `#indkob` (shopping list), `#sundhed` (scores, insights and trends from Garmin and Oura, the week's kcal budget with a food log and each day as a timeline, goals, and habits; ADR-10 to ADR-17) and `#opskrifter` (recipes). Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Under Opskrifter the tabs are Alle, Favoritter (only the recipes marked with the star) and Find nye. Recipes can be imported from pasted text, a screenshot or a link, and the meal plan can ask for an AI dinner suggestion. Forslag (wishes for the app, sent to GitHub as issues) opens from the Indstillinger sheet at `#hjem/forslag`.
 
 | What | Where |
 |---|---|
@@ -119,6 +119,7 @@ A household app with five views, kept in the URL hash so a refresh or shared lin
 | `widget-today` | iPhone widget | Returns today's and tomorrow's dinner with a picture, open to-dos, remaining calendar events and shopping count for a widget key. A dish without a photo borrows one from a similar recipe (`dish.ts`), else gets an emoji. With `?sundhed=1` also the key owner's kcal left today, steps, habits and next action (`health.ts`). Read only, no model call. |
 | `sp-status` | Strandparken | Returns who the caller is and how much of the AI budget is left. Makes no model call; used as the deploy smoke test. |
 | `recipe-import` | Strandparken | Turns pasted text, a screenshot or a link into a recipe. For links it reads schema.org recipe data first and falls back to the page text. |
+| `meal-photo` | Strandparken | Names the food in a photo of a meal and estimates grams. Never calories: the app finds each food in Frida. The photo is not stored, and no health data is sent with it (ADR-17). |
 | `recipe-image` | Strandparken | Fetches a recipe photo for the browser to resize and upload (no model call). |
 | `meal-suggest` | Strandparken | Picks a dinner for an empty day from candidate recipes sent by the app. |
 | `meal-plan-macros` | Strandparken | Writes a week of dinners with kcal and macros (or adjusts the planned ones) from Sundhed's Mål tab. |
