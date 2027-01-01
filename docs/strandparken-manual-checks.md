@@ -10,7 +10,7 @@ Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan
 
 ## Sundhed: food log in Mad (1 Jan 2027, ADR-12)
 
-- [ ] `strandparken_food_log` applied to production before the merge, and its policy checks run there (rolled back).
+- [x] `20270101133522_strandparken_food_log` applied to production (1 Jan), and 21 of its policy checks passed there (rolled back).
 - [ ] Log a lunch from search, change the grams, and save. It is still there after a refresh, and what is left today has gone down.
 - [ ] On an iPhone, from the home-screen app: Stregkode asks for the camera, and a package from the kitchen is found.
 - [ ] Gem som favorit, then add it from Favorit. The next day, "Som i går" fills in the same meal.
