@@ -5,6 +5,7 @@ import { HttpError } from '../_shared/http.ts';
 import type { UsageDb } from '../_shared/usage.ts';
 import { calendarDb } from '../calendar/db.ts';
 import { calendarEvents } from '../calendar/logic.ts';
+import type { DailyRow, GoalRow, HabitRow, ProfileRow } from './health.ts';
 import { handleWidget, type Member, type PlanRow, type WidgetDeps } from './logic.ts';
 
 /** iOS gives a widget little time, so a slow calendar falls back to its cache sooner than on Hjem. */
@@ -45,6 +46,25 @@ function deps(): WidgetDeps {
     async sign(path) {
       const { data } = await admin.storage.from('sp-recipes').createSignedUrl(path, 60 * 60);
       return data?.signedUrl ?? null;
+    },
+    async health(m, monday, today, sunday) {
+      const own = (table: string, columns: string) => admin.from(table).select(columns).eq('household_id', m.householdId).eq('person', m.person);
+      const [profile, goal, weights, portions, reserved, daily, habits, completions, titles] = await Promise.all([
+        own('sp_health_profiles', 'sex, birth_year, height_cm, activity, min_kcal, ceiling_pct, active_pct'),
+        own('sp_weight_goals', 'start_kg, target_kg, pace_kg'),
+        own('sp_weights', 'date, kg').lte('date', today).order('date', { ascending: false }).limit(30),
+        own('sp_meal_portions', 'kcal, meal:sp_meals!inner(date, type)').gte('meal.date', monday).lte('meal.date', today),
+        own('sp_kcal_reservations', 'date, kcal').gte('date', monday).lte('date', sunday),
+        own('sp_health_daily', 'date, source, steps, detail').gte('date', monday).lte('date', today),
+        admin.from('sp_habits').select('id, title, tracking, frequency, per_week_count, weekdays, rule').eq('household_id', m.householdId).in('owner', [m.person, 'both']).is('archived_at', null).order('created_at'),
+        admin.from('sp_habit_completions').select('habit_id, date').eq('household_id', m.householdId).gte('date', monday).lte('date', today),
+        own('sp_training_titles', 'title, type'),
+      ]);
+      return {
+        profile: rows<ProfileRow>(profile)[0] ?? null, goal: rows<GoalRow>(goal)[0] ?? null, weights: rows(weights),
+        meals: rows<{ kcal: number; meal: { date: string; type: string } }>(portions).map((p) => ({ kcal: p.kcal, ...p.meal })),
+        reserved: rows(reserved), daily: rows<DailyRow>(daily), habits: rows<HabitRow>(habits), completions: rows(completions), titles: rows(titles),
+      };
     },
     calendar: (m) => calendarEvents({ ...m, isOwner: false, usage: noUsage }, { db: calendarDb(), key: feedKey, budgetMs: CALENDAR_BUDGET_MS }),
   };

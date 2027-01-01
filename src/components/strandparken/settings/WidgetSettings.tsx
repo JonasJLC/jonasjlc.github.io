@@ -90,6 +90,7 @@ export function WidgetSheet({ open, onOpenChange, householdId }: { open: boolean
                 <li>Lav en nøgle herunder, og kopiér den.</li>
                 <li>Kør scriptet i Scriptable, og gem nøglen.</li>
                 <li>Hold på hjemmeskærmen, tilføj en Scriptable-widget, og vælg scriptet.</li>
+                <li>Vil du se Sundhed i stedet? Hold på widgetten, vælg Rediger widget, og skriv <strong>sundhed</strong> under Parameter. Så kan alle, der ser skærmen, se dine kalorier og skridt.</li>
               </ol>
             </Card>
 

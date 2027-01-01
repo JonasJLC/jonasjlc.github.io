@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { planWeek, expectedActive, targetsFor, currentWeight } from '../src/components/strandparken/lib/budget/model.ts';
+import { addDays } from '../src/components/strandparken/lib/madplan/dates.ts';
+import { budgetToday } from '../supabase/functions/widget-today/health.ts';
 import { cleanLabel, hashKey, newKey } from '../src/components/strandparken/lib/widget/model.ts';
 
 // ---- Keys -------------------------------------------------------------------------------------------------------------
@@ -43,9 +46,9 @@ const summary = (over = {}) => ({
 });
 
 /** Runs the script and returns every line of text the widget holds. */
-async function run({ family = 'medium', status = 200, body = summary(), stored = key, cache = null, hour = 17, offline = false, photo = true, screen = 402 } = {}) {
+async function run({ family = 'medium', status = 200, body = summary(), stored = key, cache = null, hour = 17, offline = false, photo = true, screen = 402, parameter = null } = {}) {
   const texts = [];
-  const state = { cache, sent: [], widget: null, images: {}, photos: 0, backgrounds: 0 };
+  const state = { cache, sent: [], urls: [], widget: null, images: {}, photos: 0, backgrounds: 0 };
   const stack = () => ({
     addText: (text) => { texts.push(text); return {}; }, addImage: () => ({}), addStack: stack, addSpacer() {}, layoutVertically() {},
     centerAlignContent() {}, setPadding() {}, set backgroundImage(_image) { state.backgrounds++; },
@@ -56,7 +59,7 @@ async function run({ family = 'medium', status = 200, body = summary(), stored =
   class Color { static dynamic(light) { return light; } }
   class DateFormatter { string(d) { return this.dateFormat === 'HH.mm' ? '12.34' : localDate(d); } }
   class Request {
-    constructor(url) { this.url = url; }
+    constructor(url) { this.url = url; state.urls.push(url); }
     loadJSON() {
       state.sent.push(this.headers.Authorization);
       if (offline) return Promise.reject(new Error('offline'));
@@ -85,6 +88,7 @@ async function run({ family = 'medium', status = 200, body = summary(), stored =
     ListWidget: function ListWidget() { return stack(); },
     Script: { setWidget: (w) => { state.widget = w; }, complete() {} },
     Alert: class {}, Pasteboard: { paste: () => '' },
+    args: { widgetParameter: parameter },
     config: { runsInWidget: true, widgetFamily: family },
   };
   await new AsyncFunction(...Object.keys(globals), script)(...Object.values(globals));
@@ -151,4 +155,58 @@ test('a missing or revoked key says what to do, and a revoked one hides the old 
   assert.ok((await run({ stored: null })).texts.some((t) => t.startsWith('Åbn Scriptable')));
   const revoked = await run({ status: 401, body: { error: 'unauthorized' }, cache: JSON.stringify(summary()) });
   assert.ok(revoked.texts.some((t) => t.startsWith('Nøglen virker ikke')) && !revoked.texts.includes('Quesadillas'));
+});
+
+// ---- The health widget ------------------------------------------------------------------------------------------------
+
+const health = { left: 836, budget: 1600, steps: 6240, stepGoal: 10000, habits: [{ title: 'Kreatin', done: false }, { title: 'Vitaminer', done: true }], next: { text: 'Log aftensmad', page: '#sundhed/dag/2027-01-01' } };
+const sundhed = (over = {}) => run({ parameter: ' Sundhed ', body: summary({ health }), ...over });
+
+test('only the widget with the parameter asks for health, and only it shows the numbers', async () => {
+  const plain = await run({ body: summary({ health }) });
+  assert.ok(!plain.urls[0].includes('sundhed') && !plain.texts.some((t) => t.includes('kcal') || t.includes('skridt')));
+  const { texts, urls } = await sundhed();
+  assert.ok(urls[0].endsWith('?sundhed=1'));
+  assert.deepEqual(texts, ['SUNDHED', '836', 'kcal tilbage i dag', '6.240 / 10.000 skridt', 'NÆSTE', 'Log aftensmad', 'VANER 1/2', 'Kreatin', 'Vitaminer']);
+});
+
+test('the health widget draws in every size, over budget, without a goal and when it could not be read', async () => {
+  for (const screen of [320, 390, 440]) for (const family of ['small', 'medium', 'large']) assert.ok((await sundhed({ family, screen })).texts.some((t) => t.includes('836')), family);
+  assert.ok((await sundhed({ body: summary({ health: { ...health, left: -120 } }) })).texts.includes('kcal over i dag'));
+  const empty = await sundhed({ body: summary({ health: { left: null, budget: null, steps: null, stepGoal: null, habits: [], next: null } }) });
+  assert.ok(empty.texts.includes('Sæt et mål i appen') && empty.texts.includes('Alt er klaret'));
+  assert.ok((await sundhed({ body: summary({ health: null }) })).texts[0].startsWith('Sundhed kunne ikke hentes'));
+});
+
+test('the Lock Screen never asks for health or shows it', async () => {
+  const { texts, urls } = await sundhed({ family: 'accessoryRectangular' });
+  assert.ok(!urls[0].includes('sundhed') && texts.length > 0 && !texts.some((t) => /836|6\.240|kcal/.test(t)));
+});
+
+test('the widget\'s budget is the app\'s budget', () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  for (let i = 0; i < 400; i++) {
+    const today = addDays('2027-01-04', rnd(14));
+    const monday = today < '2027-01-11' ? '2027-01-04' : '2027-01-11';
+    const p = { sex: rnd(2) ? 'male' : 'female', birthYear: 1960 + rnd(45), heightCm: 155 + rnd(40), activity: ['sedentary', 'light', 'moderate', 'high'][rnd(4)], minKcal: rnd(3) ? null : 1700, ceilingPct: rnd(40), activePct: rnd(101) };
+    const g = { startKg: 60 + rnd(40), targetKg: 60 + rnd(40), paceKg: rnd(6) / 10, startDate: '2027-01-01', training: {} };
+    const weights = Array.from({ length: rnd(4) }, (_, n) => ({ date: addDays(today, -n * (1 + rnd(5))), kg: 60 + rnd(300) / 10 })).filter((w, n, all) => all.findIndex((x) => x.date === w.date) === n);
+    const inputs = {}; const meals = []; const daily = []; const reserved = [];
+    for (let d = monday, n = 0; n < 7; n++, d = addDays(d, 1)) {
+      const input = { eaten: null, active: null };
+      if (d <= today && rnd(4)) { input.eaten = 400 + rnd(2500); meals.push({ date: d, type: 'lunch', kcal: input.eaten - 100 }, { date: d, type: 'snack', kcal: 100 }); }
+      if (d <= today && rnd(3)) { input.active = rnd(1500); daily.push({ date: d, source: 'garmin', steps: 1, detail: { training: { active_kcal: input.active } } }); }
+      if (!rnd(4)) { input.reserved = 400; reserved.push({ date: d, kcal: 400 }); }
+      inputs[d] = input;
+    }
+    const kg = currentWeight(weights, g, today);
+    const t = targetsFor(p, g, kg, today);
+    const app = planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, kg, today) }, inputs, today, monday);
+    const widget = budgetToday({
+      profile: { sex: p.sex, birth_year: p.birthYear, height_cm: p.heightCm, activity: p.activity, min_kcal: p.minKcal, ceiling_pct: p.ceilingPct, active_pct: p.activePct },
+      goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg }, weights, meals, daily, reserved,
+    }, today);
+    assert.deepEqual([widget.budget, widget.left], [app.days.find((d) => d.date === today).budget, app.leftToday], `case ${i}`);
+  }
 });

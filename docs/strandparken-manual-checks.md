@@ -8,6 +8,13 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: the widget (1 Jan 2027, ADR-16)
+
+- [ ] `widget-today` deployed (`calendar` is unchanged). A widget with the old script still updates.
+- [ ] Paste the new script on each phone. Write `sundhed` under Parameter: kcal left and steps match the app, in small, medium and large.
+- [ ] Tap the kcal card, the next action and the habits: the app opens on the week, the day and the habits. Tick one; the widget shows it after its next refresh.
+- [ ] The widget without the parameter, and the one on the Lock Screen, show no kcal or steps.
+
 ## Sundhed: Ugen and a day's details (1 Jan 2027, ADR-13)
 
 - [x] `20270101134835_strandparken_reservations` applied to production (1 Jan), and its 10 policy checks passed there (rolled back).

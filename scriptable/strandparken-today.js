@@ -1,12 +1,17 @@
 // Strandparken: "I dag" as an iPhone widget, for the Scriptable app (https://scriptable.app).
 // Shows tonight's dinner with its picture, to-dos, how much is on the shopping list, and the next event or tomorrow's dinner.
 //
+// Write `sundhed` under Parameter in the widget's settings to get the health widget instead: kcal left today, steps, habits
+// and the next thing to do. It shows the numbers of the person whose key it is, to anyone who sees the phone.
+//
 // Setup: paste this into a new script in Scriptable, copy a key in Strandparken (Indstillinger › Widget), and run the
 // script once. The key is kept in the iPhone's Keychain, never in this file. Works as a small, medium or large Home
 // Screen widget and as the rectangular Lock Screen widget.
 
 const API = 'https://kmytekaexgfqhwxapwbw.supabase.co/functions/v1/widget-today';
 const APP = 'https://jonasjlc.github.io/strandparken/';
+/** A Home Screen widget whose Parameter is `sundhed`. The Lock Screen never asks for health numbers; it shows the plain widget. */
+const HEALTH = (args.widgetParameter || '').trim().toLowerCase() === 'sundhed' && !(config.widgetFamily || '').startsWith('accessory');
 const KEYCHAIN = 'strandparken-widget-key';
 const KEY = /^spw_[A-Za-z0-9_-]{43}$/;
 const REFRESH_MINUTES = 20;
@@ -55,7 +60,7 @@ class KeyRejected extends Error {}
 // ---- Data -------------------------------------------------------------------------------------------------------------
 
 const files = FileManager.local();
-const cachePath = files.joinPath(files.cacheDirectory(), 'strandparken-today.json');
+const cachePath = files.joinPath(files.cacheDirectory(), HEALTH ? 'strandparken-sundhed.json' : 'strandparken-today.json');
 
 function readCache() {
   try {
@@ -66,7 +71,7 @@ function readCache() {
 }
 
 async function fetchToday(key) {
-  const request = new Request(API);
+  const request = new Request(HEALTH ? `${API}?sundhed=1` : API);
   request.headers = { Authorization: `Bearer ${key}` };
   request.timeoutInterval = 12;
   const body = await request.loadJSON();
@@ -333,6 +338,86 @@ const layouts = {
   },
 };
 
+// ---- The health widget ------------------------------------------------------------------------------------------------
+
+const whole = (n) => Math.round(n).toLocaleString('da-DK');
+const leftText = (h) => (h.left === null ? ['–', 'Sæt et mål i appen'] : h.left < 0 ? [whole(-h.left), 'kcal over i dag'] : [whole(h.left), 'kcal tilbage i dag']);
+const stepText = (h) => (h.steps === null ? 'Ingen skridt endnu' : h.stepGoal ? `${whole(h.steps)} / ${whole(h.stepGoal)} skridt` : `${whole(h.steps)} skridt`);
+const nextText = (h) => (h.next ? h.next.text : 'Alt er klaret');
+const page = (h) => APP + (h.next ? h.next.page : '#sundhed/uge');
+
+function kcalCard(parent, h, data, old, width, height, size) {
+  const c = card(parent, width, height, 11);
+  c.url = `${APP}#sundhed/uge`;
+  const [number, text] = leftText(h);
+  heading(c, old ? `SUNDHED · KL. ${clock(data.updatedAt)}` : 'SUNDHED');
+  c.addSpacer();
+  line(c, number, { font: Font.boldSystemFont(size), color: colors.primary });
+  line(c, text, { font: Font.systemFont(12), color: colors.muted });
+  c.addSpacer();
+  line(c, stepText(h), { font: Font.semiboldSystemFont(12) });
+}
+
+function actionCard(parent, h, width, height) {
+  const c = card(parent, width, height, 9);
+  c.url = page(h);
+  heading(c, 'NÆSTE', colors.warn);
+  c.addSpacer();
+  line(c, nextText(h), { font: Font.semiboldSystemFont(13), lines: 2 });
+}
+
+function habitCard(parent, h, width, height, limit) {
+  const c = card(parent, width, height);
+  c.url = `${APP}#sundhed/vaner`;
+  const done = h.habits.filter((x) => x.done).length;
+  heading(c, h.habits.length ? `VANER ${done}/${h.habits.length}` : 'VANER');
+  if (!h.habits.length) {
+    c.addSpacer();
+    line(c, 'Ingen vaner i dag', { color: colors.muted });
+  }
+  for (const x of h.habits.slice(0, limit)) {
+    c.addSpacer(4);
+    const row = c.addStack();
+    row.centerAlignContent();
+    row.spacing = 6;
+    icon(row, x.done ? 'checkmark.circle.fill' : 'circle', 12, colors.primary);
+    line(row, x.title, { font: Font.systemFont(12), color: x.done ? colors.muted : colors.ink });
+  }
+  c.addSpacer();
+}
+
+/** A small widget has one link, so it opens the next thing to do. */
+const healthLayouts = {
+  small(widget, h, data, old) {
+    const { w, h: height } = room('small');
+    widget.url = page(h);
+    kcalCard(widget, h, data, old, w, height - 26, 30);
+    widget.addSpacer(8);
+    line(widget, nextText(h), { font: Font.semiboldSystemFont(12) });
+  },
+  medium(widget, h, data, old) {
+    const { w, h: height } = room('medium');
+    const left = Math.round(w * 0.45);
+    const row = widget.addStack();
+    row.spacing = GAP;
+    kcalCard(row, h, data, old, left, height, 32);
+    const column = row.addStack();
+    column.layoutVertically();
+    column.spacing = GAP;
+    actionCard(column, h, w - left - GAP, 54);
+    habitCard(column, h, w - left - GAP, height - 54 - GAP, 2);
+  },
+  large(widget, h, data, old) {
+    const { w, h: height } = room('large');
+    const column = widget.addStack();
+    column.layoutVertically();
+    column.spacing = GAP;
+    kcalCard(column, h, data, old, w, 116, 40);
+    actionCard(column, h, w, 58);
+    habitCard(column, h, w, height - 116 - 58 - 2 * GAP, 6);
+  },
+};
+
 async function build(state, family) {
   const now = new Date();
   const widget = new ListWidget();
@@ -343,7 +428,11 @@ async function build(state, family) {
   }
   widget.url = APP;
   widget.refreshAfterDate = new Date(now.getTime() + REFRESH_MINUTES * 60_000);
-  if (state.data) {
+  if (HEALTH && state.data) {
+    const h = state.data.health;
+    if (h) (healthLayouts[family] || healthLayouts.medium)(widget, h, state.data, state.old);
+    else line(widget, 'Sundhed kunne ikke hentes. Prøver igen om lidt.', { font: Font.systemFont(12), lines: 5 });
+  } else if (state.data) {
     const dinner = isEvening(now) ? state.data.tomorrow : state.data.dinner;
     const photo = lockScreen || !dinner ? null : await loadPhoto(dinner.image);
     (layouts[family] || layouts.medium)(widget, state.data, now, state.old, photo);
