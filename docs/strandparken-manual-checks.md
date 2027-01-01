@@ -283,7 +283,7 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 
 ## Opskrifter og fælles aftensmad (ADR-14)
 
-- [ ] Migration `strandparken_shared_dinner` applied.
+- [x] Migration `strandparken_shared_dinner` applied (20270101150805).
 - [ ] A recipe shows "Ca. … kcal pr. person". Tap it, pick a food for an ingredient that is missing: the number changes, and another recipe with the same ingredient has it too.
 - [ ] Edit the recipe and rename that ingredient: the chosen food is gone. Change only the amount: the food stays.
 - [ ] Sundhed › Ugen › today: the dashed Madplan dinner says "Vej og log". Save a pot, weigh, and log for both. The dinner shows on both phones with each person's own portion.
