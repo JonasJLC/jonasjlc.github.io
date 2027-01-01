@@ -10,7 +10,7 @@ Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan
 
 ## Sundhed: weekly budget in Mål (1 Jan 2027, ADR-11)
 
-- [ ] Before the code is deployed: apply `supabase/migrations/20270101130000_strandparken_sundhed_goals.sql`. Without it the Mål tab cannot load. Then run `supabase/tests/strandparken_policies.sql` (`failures = 0`).
+- [x] `20270101131216_strandparken_sundhed_goals` applied to production (1 Jan), and its 23 policy checks passed there (rolled back). The rest of `strandparken_policies.sql` was not rerun.
 - [ ] Each person opens Sundhed › Mål: an older goal is filled in with a target weight and a pace. Check the year of birth, and save.
 - [ ] A weigh-in changes the 7-day mean and the budget. A second one the same day replaces the first.
 - [ ] The other person cannot see the goal or the weight anywhere.
