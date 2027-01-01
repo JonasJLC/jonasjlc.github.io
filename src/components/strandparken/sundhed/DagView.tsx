@@ -12,7 +12,10 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Chip } from '../ui/chip';
 import { Icon } from '../ui/icon';
+import type { TrainingType } from '../lib/budget/model';
+import type { TrainingDay } from '../lib/training/model';
 import { Labelled } from './GoalForm';
+import { TrainingChips } from './TrainingCard';
 
 const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 
@@ -28,10 +31,12 @@ type Props = {
   onReserve: (r: Reservation) => Promise<boolean>; onLog: () => void; onMeal: (m: Meal) => void;
   /** Logs Madplan's dinner; null when it is not a recipe or not today. */
   onDinner: (() => void) | null;
+  /** Null on a coming day, and when it is not shared. */
+  training: TrainingDay | null; onTrain: ((type: TrainingType, on: boolean) => void) | null;
 };
 
 /** One day as a timeline (concept B): the night, meals, workouts and what is still planned. */
-export function DagView({ date, today, firstDate, person, isOwner, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner }: Props) {
+export function DagView({ date, today, firstDate, person, isOwner, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner, training, onTrain }: Props) {
   const kcal = eaten?.kcal ?? 0;
   const left = budget === null ? null : budget - kcal;
   const last = addDays(mondayOf(today), 6);
@@ -61,6 +66,8 @@ export function DagView({ date, today, firstDate, person, isOwner, eaten, budget
           </ol>
         )}
       </Card>
+
+      {training && <TrainingChips done={training.done} watch={training.watch} onToggle={onTrain} />}
 
       {habits.length > 0 && (
         <section aria-label="Vaner" className="flex flex-col gap-2">

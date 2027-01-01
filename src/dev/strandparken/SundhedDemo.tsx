@@ -7,6 +7,7 @@ import { gramsOf, sumItems, titleFor, type Food, type Item, type Meal } from '..
 import { loadFoods, lookUpBarcode, type MealDraft } from '../../components/strandparken/lib/food/repo';
 import type { Recipe } from '../../components/strandparken/lib/recipes/model';
 import { RecipeNutrition } from '../../components/strandparken/recipes/RecipeNutrition';
+import { titleKey } from '../../components/strandparken/lib/training/model';
 import { BudgetCard } from '../../components/strandparken/sundhed/BudgetCard';
 import { GoalForm } from '../../components/strandparken/sundhed/GoalForm';
 import { UgeContent } from '../../components/strandparken/sundhed/UgePanel';
@@ -79,7 +80,7 @@ function UgeDemo({ others }: { others: boolean }) {
     meals: [big('2026-12-21', 560), big('2026-12-22', 690), meal(draft('1', '2026-12-23', '12:10', 'lunch', [{ ...FOODS[2], g: 420 }, { ...FOODS[3], g: 510 }])),
       meal({ ...draft('2', TODAY, '07:45', 'breakfast', [{ ...FOODS[0], g: 250 }, { ...FOODS[1], g: 80 }]) }), meal({ ...draft('3', TODAY, '12:15', 'lunch', [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }]), confidence: 'medium' })],
     favorites: [{ id: 'f', name: 'Kylling og ris', items: [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }] }],
-    reservations: [],
+    reservations: [], manual: [], titles: {},
   });
   const [ticks, setTicks] = useState<Completion[]>(['2026-12-21', '2026-12-22', TODAY].map((date) => ({ habitId: 'k', date, completedBy: 'b', source: 'manual' })));
   const actions = useMemo<UgeActions>(() => {
@@ -91,6 +92,8 @@ function UgeDemo({ others }: { others: boolean }) {
       removeFavorite: (f) => change((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) })),
       remove: (m) => void change((d) => ({ meals: d.meals.filter((x) => x.id !== m.id) })),
       reserve: (r) => change((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] })),
+      train: (m, on) => change((d) => ({ manual: [...d.manual.filter((x) => x.date !== m.date || x.type !== m.type), ...(on ? [m] : [])] })),
+      nameTraining: (title, type) => change((d) => ({ titles: { ...d.titles, [titleKey(title)]: type } })),
       partner: () => Promise.resolve({
         person: 'camilla', shares: !new URLSearchParams(window.location.search).has('alene'),
         week: { profile: { ...profile, sex: 'female', heightCm: 168 }, goal: { ...goal, startKg: 66, targetKg: 62 }, weightKg: 66, person: 'camilla', active: {}, reserved: {}, meals: [{ ...meal(draft('c', TODAY, '12:00', 'lunch', [{ ...FOODS[5], g: 700 }])), portions: [{ person: 'camilla', portionG: 700, kcal: 910, protein: 17, carbs: 196, fat: 2 }] }] },
@@ -110,7 +113,7 @@ function UgeDemo({ others }: { others: boolean }) {
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
       <h1 className="sp-title-page">Sundhed</h1>
       <SegmentedControl aria-label="Visning" options={['Ugen', 'Overblik', 'Vaner', 'Mål'].map((l) => ({ value: l, label: l }))} value="Ugen" />
-      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost')]} dinners={{ [TODAY]: { title: RECIPE.title, recipe: RECIPE, servings: 4 } }} recipes={[RECIPE]} />
+      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost'), { ...event(TODAY, 'Spinning med Lars'), start: `${TODAY}T16:00:00.000Z`, end: `${TODAY}T17:00:00.000Z`, allDay: false }, { ...event('2026-12-27', 'Crossfit'), start: '2026-12-27T09:00:00.000Z', end: '2026-12-27T10:00:00.000Z', allDay: false }]} dinners={{ [TODAY]: { title: RECIPE.title, recipe: RECIPE, servings: 4 } }} recipes={[RECIPE]} />
       {q.has('opskrift') && <RecipeNutrition recipe={RECIPE} onLink={async () => true} />}
     </main>
   );

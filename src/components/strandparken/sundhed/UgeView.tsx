@@ -4,11 +4,14 @@ import type { DayBudget, WeekPlan } from '../lib/budget/model';
 import { addDays, isoWeek, mondayOf, weekdayLong, type IsoDate } from '../lib/madplan/dates';
 import { people, type Person } from '../lib/people';
 import { sundhedDagHref } from '../lib/routes';
+import type { TrainingType } from '../lib/budget/model';
+import type { TitleType, TrainingWeek } from '../lib/training/model';
 import { weekRange, type Reservation } from '../lib/uge/model';
 import { cn } from '../lib/utils';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Icon } from '../ui/icon';
+import { ConfirmTraining, TrainingCard } from './TrainingCard';
 
 const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -25,10 +28,13 @@ type Props = {
   askToShare: boolean; onShare: (on: boolean) => void;
   /** The other person's watch numbers are not shared, so the week can look a little smaller than on their own phone. */
   hiddenActive: boolean;
+  training: TrainingWeek;
+  /** A calendar title that sounds like training and has not been answered for. */
+  ask: { title: string; guess: TrainingType } | null; onAnswer: (title: string, type: TitleType) => void;
 };
 
 /** Sundhed › Ugen: what is left of the week, its seven days, and what can be planned for (concept A). */
-export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive }: Props) {
+export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive, training, ask, onAnswer }: Props) {
   const current = monday === mondayOf(today);
   const other = people[person === 'jonas' ? 'camilla' : 'jonas'].name;
   const planned = reservations.filter((r) => r.kcal > 0 && r.date >= monday && r.date <= addDays(monday, 6)).sort((a, b) => a.date.localeCompare(b.date));
@@ -79,6 +85,9 @@ export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday,
           <span className="sp-body">{capital(weekdayLong(r.date))}: {r.reason} · {whole(r.kcal)} kcal sat af</span>
         </a>
       ))}
+
+      <TrainingCard week={training} current={current} isOwner={isOwner} hidden={hiddenActive ? people[person].name : null} />
+      {isOwner && current && ask && <ConfirmTraining title={ask.title} guess={ask.guess} onAnswer={(type) => onAnswer(ask.title, type)} />}
 
       <div className="grid grid-cols-2 gap-sp-gap">
         <Tile label="Vaner">{habits === null ? null : `${habits} %`}</Tile>

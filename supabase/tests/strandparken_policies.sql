@@ -723,6 +723,47 @@ insert into r select 'pots: another household sees none', '0', count(*)::text fr
 select pg_temp.try('pots: not into another household', '42501',
   $$insert into public.sp_pots (id, household_id, name, grams) values ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a1', 'Stor gryde', 900)$$);
 
+-- Training (ADR-15): one's own, workouts shared by the training switch, calendar titles never shared.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('training: own workout', 'ok',
+  $$insert into public.sp_workouts (household_id, person, date, type) values ('00000000-0000-0000-0000-0000000000a1', 'b', '2027-01-16', 'strength')$$);
+select pg_temp.try('training: unknown type', '23514',
+  $$insert into public.sp_workouts (household_id, person, date, type) values ('00000000-0000-0000-0000-0000000000a1', 'b', '2027-01-16', 'golf')$$);
+select pg_temp.try('training: not for the other person', '42501',
+  $$insert into public.sp_workouts (household_id, person, date, type) values ('00000000-0000-0000-0000-0000000000a1', 'a', '2027-01-16', 'strength')$$);
+select pg_temp.try('training: own title', 'ok',
+  $$insert into public.sp_training_titles (household_id, person, title, type) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'spinning', 'cardio')$$);
+select pg_temp.try('training: title not for the other person', '42501',
+  $$insert into public.sp_training_titles (household_id, person, title, type) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'spinning', 'cardio')$$);
+select pg_temp.try('training: not shared', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'training', false) on conflict (household_id, person, metric) do update set shared = excluded.shared$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'training: hidden while not shared', '0', count(*)::text from public.sp_workouts;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('training: shared', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'training', true) on conflict (household_id, person, metric) do update set shared = excluded.shared$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'training: seen when shared', '1', count(*)::text from public.sp_workouts;
+insert into r select 'training: titles stay private', '0', count(*)::text from public.sp_training_titles;
+with u as (delete from public.sp_workouts returning 1)
+  insert into r select 'training: shared is read only', '0', count(*)::text from u;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'training: another household sees none', '0', count(*)::text from public.sp_workouts;
+
 -- Another household (U2)
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
@@ -771,6 +812,8 @@ select pg_temp.try('anon cannot read meals', '42501', $$select * from public.sp_
 select pg_temp.try('anon cannot log a meal', '42501', $$select public.sp_save_meal('{}', '[]')$$);
 select pg_temp.try('anon cannot read reservations', '42501', $$select * from public.sp_kcal_reservations$$);
 select pg_temp.try('anon cannot read pots', '42501', $$select * from public.sp_pots$$);
+select pg_temp.try('anon cannot read sp_workouts', '42501', $$select * from public.sp_workouts$$);
+select pg_temp.try('anon cannot read sp_training_titles', '42501', $$select * from public.sp_training_titles$$);
 select pg_temp.try('anon cannot read habits','42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);

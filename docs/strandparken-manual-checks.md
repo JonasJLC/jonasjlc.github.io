@@ -291,3 +291,11 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 - [ ] Change a portion afterwards, and delete the dinner: it is gone on both phones, and "Fortryd" brings both portions back.
 - [ ] Before the other person has said yes to sharing, the sheet logs only your own portion and says why.
 - [ ] "Log måltid" › "Fra opskrift" finds a recipe and opens the same sheet for the chosen day.
+
+## Træning (ADR-15)
+
+- [x] Migration `strandparken_training` applied (20270101194310).
+- [ ] With a calendar added in Indstillinger, Ugen asks about a title like "Spinning". After the answer it is listed under Træning, and the same title is not asked about again, also after a reload.
+- [ ] After a workout with the watch on, the count goes up and the calendar's training is no longer dashed.
+- [ ] On a day, tick "Styrke": the week's count goes up. The other person sees it only when "Vis min belastning og træning" is on.
+- [ ] Ny vane suggests Kreatin and Vitaminer, and "10.000 skridt" under automatic habits.

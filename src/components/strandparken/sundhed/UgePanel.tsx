@@ -17,6 +17,7 @@ import { useRecipes } from '../lib/recipes/use-recipes';
 import { habitPercent, suggestReservations, timeline, weightChange } from '../lib/uge/model';
 import { DAYS_BACK, useUge, weekData, type Uge } from '../lib/uge/use-uge';
 import { SegmentedControl } from '../ui/segmented-control';
+import { toConfirm, trainingDay, trainingWeek, type Watch } from '../lib/training/model';
 import { DagView, type DayHabit } from './DagView';
 import { DinnerSheet, type Dinner } from './DinnerSheet';
 import { LogSheet } from './LogSheet';
@@ -89,6 +90,11 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
   const openMeal = (date: IsoDate, meal: Meal) => (isShared(meal) ? setDinner({ date, type: meal.type, time: meal.time, meal }) : setSheet({ date, meal, now: meal.time }));
   const titles = Object.fromEntries(Object.entries(dinners).map(([d, p]) => [d, p?.title]));
   const planned = (date: IsoDate) => dinners[date]?.recipe ?? null;
+  // The events are the signed-in person's own calendars, so they say nothing about the other's training.
+  const booked = isOwner ? events : [];
+  const watch: Watch = Object.fromEntries(health.flatMap((h) => { const w = h.detail?.training?.workouts; return w ? [[h.date, w]] : []; }));
+  const goals = data.plan?.saved ? data.plan.goal.training : { strength: 0, cardio: 0, mobility: 0 };
+  const hidesTraining = !isOwner && hiddenActive;
   const key = keyFromPerson(person);
   const all = habits.state.status === 'ready' ? habits.state : { habits: [] as Habit[], completions: [] };
 
@@ -101,12 +107,14 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
       return { id: h.id, title: h.title, done, onToggle: isOwner && h.tracking === 'manual' ? () => void habits.setDone(h, !done, date) : null };
     });
     const seen = health.find((d) => d.date === date) ?? null;
+    const training = trainingDay(date, booked, data.titles, watch, data.manual);
     return (
       <DagView
         date={date} today={today} firstDate={firstDate} person={person} isOwner={isOwner} eaten={dayTotals(data.meals, person, date)}
         budget={budget} protein={week && targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
-        entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: titles[date] ?? null })} habits={chips}
+        entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: titles[date] ?? null, training: training.planned })} habits={chips}
         reservation={data.reservations.find((r) => r.date === date) ?? null} onReserve={actions.reserve} onLog={() => log(date)} onMeal={(meal) => openMeal(date, meal)}
+        training={date > today || hidesTraining ? null : training} onTrain={isOwner ? (type, on) => void actions.train({ date, type }, on) : null}
         onDinner={isOwner && date === today && planned(date) ? () => cook(planned(date)!, date, 'dinner', clock()) : null}
       />
     );
@@ -122,7 +130,9 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
           today={today} person={person} isOwner={isOwner} monday={monday} onMonday={setMonday} firstMonday={firstMonday}
           week={week && weekFor(week, monday, today)} habits={key && habitPercent(all.habits, all.completions, key, monday, until)} weight={weightChange(data.weights, until)}
           reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, titles, data.reservations, today) : []}
-          onReserve={(r) => void actions.reserve(r)} onLog={() => log(today)} askToShare={isOwner && data.shares === null} onShare={(on) => void actions.share(on)} hiddenActive={!isOwner && hiddenActive}
+          onReserve={(r) => void actions.reserve(r)} onLog={() => log(today)} askToShare={isOwner && data.shares === null} onShare={(on) => void actions.share(on)}
+          training={trainingWeek(monday, today, goals, booked, data.titles, watch, data.manual)} ask={toConfirm(booked, data.titles, today)} onAnswer={(title, type) => void actions.nameTraining(title, type)}
+          hiddenActive={!isOwner && hiddenActive}
         />
       )}
       {isOwner && <DinnerSheet dinner={dinner} today={today} me={me} week={week} actions={actions} onClose={() => setDinner(null)} />}

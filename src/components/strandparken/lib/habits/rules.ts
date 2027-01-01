@@ -23,7 +23,7 @@ export const isRule = (r: unknown): r is Rule => {
 };
 
 const presets: { title: string; rule: Rule }[] = [
-  { title: '8.000 skridt', rule: { metric: 'steps', op: '>=', threshold: 8000 } },
+  { title: '10.000 skridt', rule: { metric: 'steps', op: '>=', threshold: 10_000 } },
   { title: 'Søvnscore over 75', rule: { metric: 'sleep_score', op: '>', threshold: 75 } },
   { title: 'Aktivitetsmål nået', rule: { metric: 'activity_progress', op: '>=', threshold: 1 } },
 ];

@@ -319,9 +319,9 @@ test('meets: "Aktivitetsmål nået" is activity_progress >= 1', () => {
 });
 
 test('suggestions: the three presets, filtered to the metrics the person has', () => {
-  assert.deepEqual(suggestions(['steps', 'sleep_score', 'activity_progress']).map((s) => s.title), ['8.000 skridt', 'Søvnscore over 75', 'Aktivitetsmål nået']);
+  assert.deepEqual(suggestions(['steps', 'sleep_score', 'activity_progress']).map((s) => s.title), ['10.000 skridt', 'Søvnscore over 75', 'Aktivitetsmål nået']);
   assert.deepEqual(suggestions(['sleep_score']), [{ title: 'Søvnscore over 75', rule: { metric: 'sleep_score', op: '>', threshold: 75 } }]);
-  assert.deepEqual(suggestions(['steps'])[0].rule, { metric: 'steps', op: '>=', threshold: 8000 });
+  assert.deepEqual(suggestions(['steps'])[0].rule, { metric: 'steps', op: '>=', threshold: 10_000 });
   assert.deepEqual(suggestions(['activity_progress'])[0].rule, { metric: 'activity_progress', op: '>=', threshold: 1 });
   assert.deepEqual(suggestions([]), []);
 });

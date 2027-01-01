@@ -10,6 +10,8 @@ import { toHealthView, type DayView } from '../health/model';
 import { useHealth } from '../health/use-health';
 import { addDays, mondayOf, type IsoDate } from '../madplan/dates';
 import type { Person } from '../people';
+import { titleKey, type Manual, type Titles, type TitleType } from '../training/model';
+import { loadManual, loadTitles, saveTitle, setManual } from '../training/repo';
 import type { Reservation } from './model';
 import { loadPlanSharing, loadReservations, saveReservation } from './repo';
 
@@ -37,16 +39,23 @@ export type DinnerActions = LogActions & {
   addPot: (pot: Omit<Pot, 'id'>) => Promise<Pot | null>;
   removePot: (pot: Pot) => Promise<boolean>;
 };
-export type UgeActions = DinnerActions & { reserve: (r: Reservation) => Promise<boolean>; share: (on: boolean) => Promise<boolean> };
+export type UgeActions = DinnerActions & { reserve: (r: Reservation) => Promise<boolean>; share: (on: boolean) => Promise<boolean>;
+  /** Ticks training for a day, or takes it away. */
+  train: (m: Manual, on: boolean) => Promise<boolean>;
+  nameTraining: (title: string, type: TitleType) => Promise<boolean>;
+};
 
 export type UgeData = {
   plan: Plan | null; weights: Weight[]; meals: Meal[]; favorites: Favorite[]; reservations: Reservation[];
+  manual: Manual[];
+  /** The signed-in person's own answers; empty on the other person's page. */
+  titles: Titles;
   /** Does the viewed person share with the other? Null: not asked yet. */
   shares: boolean | null;
 };
 export type Uge = { status: 'loading' | 'ready' | 'error'; data: UgeData; health: DayView[]; hiddenActive: boolean; actions: UgeActions };
 
-const nothing: UgeData = { plan: null, weights: [], meals: [], favorites: [], reservations: [], shares: null };
+const nothing: UgeData = { plan: null, weights: [], meals: [], favorites: [], reservations: [], manual: [], titles: {}, shares: null };
 
 /** One person's weeks. The database leaves out what the other person does not share. */
 export function useUge(householdId: string | null, person: Person, me: Person, today: IsoDate): Uge {
@@ -62,8 +71,9 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
     Promise.all([
       loadPlan(person, today), loadWeights(person, today), loadMeals(from, today), person === me ? loadFavorites(person) : [],
       loadReservations(person, from, addDays(mondayOf(today), 6)), loadPlanSharing(),
-    ]).then(([plan, weights, meals, favorites, reservations, shares]) => {
-      if (!gone) setState({ status: 'ready', data: { plan, weights, meals, favorites, reservations, shares: shares(person) } });
+      loadManual(person, from, today), person === me ? loadTitles() : {},
+    ]).then(([plan, weights, meals, favorites, reservations, shares, manual, titles]) => {
+      if (!gone) setState({ status: 'ready', data: { plan, weights, meals, favorites, reservations, manual, titles, shares: shares(person) } });
     }).catch(() => { if (!gone) setState({ status: 'error', data: nothing }); });
     return () => { gone = true; };
   }, [householdId, person, me, today, from]);
@@ -122,6 +132,14 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
         await saveReservation(householdId!, me, r);
         patch((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] }));
       }, r.kcal > 0 ? `${r.kcal} kcal er sat af.` : undefined),
+      train: (m, on) => attempt(async () => {
+        await setManual(householdId!, me, m, on);
+        patch((d) => ({ manual: [...d.manual.filter((x) => x.date !== m.date || x.type !== m.type), ...(on ? [m] : [])] }));
+      }),
+      nameTraining: (title, type) => attempt(async () => {
+        await saveTitle(householdId!, me, title, type);
+        patch((d) => ({ titles: { ...d.titles, [titleKey(title)]: type } }));
+      }),
       share: (on) => attempt(async () => {
         await setSharing(householdId!, me, 'plan', on);
         patch(() => ({ shares: on }));
