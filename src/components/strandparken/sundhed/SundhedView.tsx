@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { ActiveKcal } from '../lib/food/model';
 import { useHabits } from '../lib/habits/use-habits';
 import type { Habit } from '../lib/habits/model';
 import { availableMetrics } from '../lib/habits/view';
@@ -12,11 +13,12 @@ import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { BeggePanel, DataPanel } from './DataPanel';
 import { HabitSheet } from './HabitSheet';
 import { MaalPanel } from './MaalPanel';
+import { MadPanel } from './MadPanel';
 import { VanerPanel, type VanerPanelProps } from './VanerPanel';
 
 type Props = { path: string[]; person: Person; householdId: string | null };
 
-type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => void; vaner: VanerPanelProps };
+type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => void; vaner: VanerPanelProps; active: ActiveKcal };
 
 /**
  * One entry per Sundhed panel, in `sundhedTabs` order. The segmented control is drawn when there are two or more. "Vaner"
@@ -36,6 +38,10 @@ const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps)
         {viewed === 'begge' ? <BeggePanel householdId={householdId} me={person} /> : <DataPanel householdId={householdId} person={viewed} me={person} habits={vaner.state} />}
       </div>
     ),
+  },
+  mad: {
+    label: 'Mad',
+    panel: ({ householdId, person, active }) => <MadPanel householdId={householdId} person={person} active={active} />,
   },
   maal: {
     label: 'Mål',
@@ -83,6 +89,11 @@ export function SundhedView(props: Props) {
     setTab(next);
   };
 
+  const active = useMemo<ActiveKcal>(() => Object.fromEntries(health.days.flatMap((d) => {
+    const kcal = d.detail?.training?.active_kcal;
+    return kcal === undefined ? [] : [[d.date, kcal]];
+  })), [health.days]);
+
   const openEditor = (habit: Habit | null) => {
     if (tab !== 'vaner') selectTab('vaner');
     setEditor({ habit });
@@ -95,7 +106,7 @@ export function SundhedView(props: Props) {
     onNew: () => openEditor(null), onEdit: (h) => openEditor(h),
   };
 
-  const body = (value: SundhedTab) => panels[value]!.panel({ ...props, viewed, onPerson: selectPerson, vaner });
+  const body = (value: SundhedTab) => panels[value]!.panel({ ...props, viewed, onPerson: selectPerson, vaner, active });
 
   return (
     <div className="flex flex-col gap-sp-gap">

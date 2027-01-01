@@ -8,6 +8,15 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: food log in Mad (1 Jan 2027, ADR-12)
+
+- [ ] `strandparken_food_log` applied to production before the merge, and its policy checks run there (rolled back).
+- [ ] Log a lunch from search, change the grams, and save. It is still there after a refresh, and what is left today has gone down.
+- [ ] On an iPhone, from the home-screen app: Stregkode asks for the camera, and a package from the kitchen is found.
+- [ ] Gem som favorit, then add it from Favorit. The next day, "Som i går" fills in the same meal.
+- [ ] Delete a meal and press Fortryd. The meal is back.
+- [ ] The other person does not see it.
+
 ## Sundhed: weekly budget in Mål (1 Jan 2027, ADR-11)
 
 - [x] `20270101131216_strandparken_sundhed_goals` applied to production (1 Jan), and its 23 policy checks passed there (rolled back). The rest of `strandparken_policies.sql` was not rerun.

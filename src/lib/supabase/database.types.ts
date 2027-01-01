@@ -179,6 +179,24 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_meals: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; id: string; household_id: string; date: string; time: string; type: string; source: string; title: string; confidence: string; recipe_id: string | null; total_g: number; items: Json };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id: string; date: string; time: string; type: string; source: string; title: string; confidence: string; recipe_id?: string | null; total_g: number; items: Json };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id?: string; date?: string; time?: string; type?: string; source?: string; title?: string; confidence?: string; recipe_id?: string | null; total_g?: number; items?: Json };
+        Relationships: Rel[];
+      };
+      sp_meal_portions: {
+        Row: { meal_id: string; household_id: string; person: string; portion_g: number; kcal: number; protein: number; carbs: number; fat: number };
+        Insert: { meal_id: string; household_id: string; person: string; portion_g: number; kcal: number; protein: number; carbs: number; fat: number };
+        Update: { meal_id?: string; household_id?: string; person?: string; portion_g?: number; kcal?: number; protein?: number; carbs?: number; fat?: number };
+        Relationships: Rel[];
+      };
+      sp_food_favorites: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; id: string; household_id: string; person: string; name: string; items: Json };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id: string; person: string; name: string; items: Json };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id?: string; person?: string; name?: string; items?: Json };
+        Relationships: Rel[];
+      };
       sp_health_profiles: {
         Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal: number | null; ceiling_pct: number; active_pct: number };
         Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal?: number | null; ceiling_pct?: number; active_pct?: number };
@@ -313,6 +331,7 @@ export type Database = {
     Views: { [_ in never]: never };
     // Only the functions the browser calls. Return columns are nullable here although the generator says otherwise.
     Functions: {
+      sp_save_meal: { Args: { p_meal: Json; p_portions: Json }; Returns: string };
       sp_health_for: {
         Args: { p_from: string; p_person: string; p_to: string };
         Returns: {
