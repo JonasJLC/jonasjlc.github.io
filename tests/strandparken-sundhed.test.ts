@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sundhedHref, parseSundhedPath } from '../src/components/strandparken/lib/routes.ts';
+import { sundhedDay, sundhedHref, parseSundhedPath } from '../src/components/strandparken/lib/routes.ts';
 import { METRICS, type DayView, type SourceStatus } from '../src/components/strandparken/lib/health/model.ts';
 import { barHeight, dayCard, formatSteps, freshness, sourceLine, todayTiles, viewerCanSee } from '../src/components/strandparken/lib/health/view.ts';
 
@@ -8,19 +8,24 @@ const day = (date: string, extra: Partial<DayView> = {}): DayView => ({ date, so
 const TODAY = '2026-11-24'; // a Tuesday
 
 test('parseSundhedPath reads tab and person', () => {
-  assert.deepEqual(parseSundhedPath([]), { tab: 'data', person: null });
+  assert.deepEqual(parseSundhedPath([]), { tab: 'uge', person: null });
   assert.deepEqual(parseSundhedPath(['data', 'camilla']), { tab: 'data', person: 'camilla' });
   assert.deepEqual(parseSundhedPath(['data', 'jonas']), { tab: 'data', person: 'jonas' });
   assert.deepEqual(parseSundhedPath(['data', 'begge']), { tab: 'data', person: 'begge' });
   assert.deepEqual(parseSundhedPath(['data', 'x']), { tab: 'data', person: null });
   assert.deepEqual(parseSundhedPath(['vaner']), { tab: 'vaner', person: null });
-  assert.deepEqual(parseSundhedPath(['ukendt']), { tab: 'data', person: null });
+  assert.deepEqual(parseSundhedPath(['ukendt']), { tab: 'uge', person: null });
+  assert.deepEqual(parseSundhedPath(['uge', 'camilla']), { tab: 'uge', person: 'camilla' });
+  assert.deepEqual(parseSundhedPath(['uge', 'begge']), { tab: 'uge', person: null });
+  assert.deepEqual(parseSundhedPath(['dag', '2027-01-14', 'jonas']), { tab: 'uge', person: 'jonas' });
+  assert.equal(sundhedDay(['dag', '2027-01-14', 'jonas']), '2027-01-14');
+  assert.equal(sundhedDay(['dag', '2027-13-14']), null);
 });
 
 test('sundhedHref', () => {
   assert.equal(sundhedHref('jonas'), '#sundhed/data/jonas');
   assert.equal(sundhedHref('camilla'), '#sundhed/data/camilla');
-  assert.equal(sundhedHref(), '#sundhed');
+  assert.equal(sundhedHref(), '#sundhed/data');
 });
 
 test('todayTiles: order and formatting', () => {

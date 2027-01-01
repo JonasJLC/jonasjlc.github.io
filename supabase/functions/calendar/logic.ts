@@ -146,11 +146,14 @@ class ParseError extends Error {}
 const inWindow = (events: FeedEvent[], win: CalendarWindow) =>
   events.filter((e) => (e.allDay ? e.start < win.to && e.end > win.from : Date.parse(e.start) < win.endMs && Date.parse(e.end) >= win.startMs));
 
+/** Hjem shows today and tomorrow; Sundhed needs the rest of the week, which from a Monday is seven days. */
+const WINDOW_DAYS = 7;
+
 export async function calendarEvents(caller: Caller, deps: CalendarDeps): Promise<EventsResult> {
   const key = await deps.key();
   const now = deps.now?.() ?? new Date();
   const today = copenhagenDate(now);
-  const win = windowFor(today);
+  const win = windowFor(today, WINDOW_DAYS);
   // The database query already limits this; the filter here keeps the rule even if it ever changes.
   const feeds = (await deps.db.feeds(caller.householdId, caller.person)).filter((f) => f.person === caller.person || f.shared);
 

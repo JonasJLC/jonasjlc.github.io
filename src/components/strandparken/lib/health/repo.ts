@@ -26,7 +26,7 @@ export async function loadSharing(): Promise<{ person: string; metric: string; s
 }
 
 /** One switch (idea 11 uses this). Takes effect at once: `sp_health_for` reads the row on every call. */
-export async function setSharing(householdId: string, person: Person, metric: Metric, shared: boolean): Promise<void> {
+export async function setSharing(householdId: string, person: Person, metric: Metric | 'plan', shared: boolean): Promise<void> {
   const c = await getClient();
   const { error } = await c.from('sp_health_sharing').upsert(
     { household_id: householdId, person: keyFromPerson(person), metric, shared },

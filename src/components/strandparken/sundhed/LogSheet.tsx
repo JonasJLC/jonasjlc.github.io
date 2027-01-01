@@ -5,10 +5,10 @@ import {
   confidenceFor, confidenceLabels, gramsOf, itemsEaten, mealLabel, mealTypeAt, mealTypes, recentItems, sameAsYesterday, searchFoods, sumItems, titleFor,
   type Favorite, type Food, type Item, type Meal, type MealSource, type MealType,
 } from '../lib/food/model';
-import type { MealDraft } from '../lib/food/repo';
 import { addDays, longDate, type IsoDate } from '../lib/madplan/dates';
 import type { Person } from '../lib/people';
 import { fold } from '../lib/recipes/filter';
+import type { LogActions } from '../lib/uge/use-uge';
 import { Button } from '../ui/button';
 import { Card, CardRow } from '../ui/card';
 import { Chip } from '../ui/chip';
@@ -20,17 +20,6 @@ import { Labelled } from './GoalForm';
 
 const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 const decimal = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
-
-/** What the sheet needs from the network; the demo passes stand-ins. */
-export type LogActions = {
-  foods: () => Promise<Food[]>;
-  lookUp: (code: string) => Promise<{ food: Food; g: number } | null>;
-  /** The three return false after telling the person that it failed. */
-  save: (meal: MealDraft) => Promise<boolean>;
-  addFavorite: (name: string, items: Item[]) => Promise<boolean>;
-  removeFavorite: (favorite: Favorite) => Promise<boolean>;
-  remove: (meal: Meal) => void;
-};
 
 type Props = {
   date: IsoDate; now: string; person: Person; meals: readonly Meal[]; favorites: readonly Favorite[];

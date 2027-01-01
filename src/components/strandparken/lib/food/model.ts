@@ -48,12 +48,14 @@ export function dayTotals(meals: readonly Meal[], person: Person, date: IsoDate)
 /** Active kcal from the watch, by date. A day without watch data is left out. */
 export type ActiveKcal = Readonly<Record<IsoDate, number | undefined>>;
 
-/** The week that holds `date`, seen from that date, with what was logged and the watch's active kcal. */
-export function weekFor(p: Profile, g: Goal, weightKg: number, meals: readonly Meal[], person: Person, active: ActiveKcal, date: IsoDate): WeekPlan {
-  const t = targetsFor(p, g, weightKg, date);
+export type WeekData = { profile: Profile; goal: Goal; weightKg: number; meals: readonly Meal[]; person: Person; active: ActiveKcal; reserved: Readonly<Record<IsoDate, number | undefined>> };
+
+/** The week that holds `date`, seen from that date unless another `today` is given, with what was logged, set aside and burned. */
+export function weekFor({ profile: p, goal: g, weightKg, meals, person, active, reserved }: WeekData, date: IsoDate, today: IsoDate = date): WeekPlan {
+  const t = targetsFor(p, g, weightKg, today);
   const inputs: Record<IsoDate, DayInput> = {};
-  for (const d of weekDays(mondayOf(date))) inputs[d] = { eaten: dayTotals(meals, person, d)?.kcal ?? null, active: active[d] ?? null };
-  return planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, weightKg, date) }, inputs, date);
+  for (const d of weekDays(mondayOf(date))) inputs[d] = { eaten: dayTotals(meals, person, d)?.kcal ?? null, active: active[d] ?? null, reserved: reserved[d] };
+  return planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, weightKg, today) }, inputs, today, mondayOf(date));
 }
 
 /** What a meal logged at this time of day most likely is ("08:10"). */

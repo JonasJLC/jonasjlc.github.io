@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { emptyForm, isFilled, readForm, type PlanForm } from '../../components/strandparken/lib/budget/form';
 import { targetsFor, validate } from '../../components/strandparken/lib/budget/model';
+import type { Completion, Habit } from '../../components/strandparken/lib/habits/model';
 import type { DayView } from '../../components/strandparken/lib/health/model';
-import { gramsOf, sumItems, titleFor, type Favorite, type Food, type Item, type Meal } from '../../components/strandparken/lib/food/model';
+import { gramsOf, sumItems, titleFor, type Food, type Item, type Meal } from '../../components/strandparken/lib/food/model';
 import { loadFoods, lookUpBarcode, type MealDraft } from '../../components/strandparken/lib/food/repo';
 import { BudgetCard } from '../../components/strandparken/sundhed/BudgetCard';
 import { GoalForm } from '../../components/strandparken/sundhed/GoalForm';
-import type { LogActions } from '../../components/strandparken/sundhed/LogSheet';
-import { MadDay } from '../../components/strandparken/sundhed/MadPanel';
+import { UgeContent } from '../../components/strandparken/sundhed/UgePanel';
 import { WeightCard } from '../../components/strandparken/sundhed/WeightCard';
+import type { Uge, UgeActions, UgeData } from '../../components/strandparken/lib/uge/use-uge';
+import { sundhedDay } from '../../components/strandparken/lib/routes';
+import { addDays } from '../../components/strandparken/lib/madplan/dates';
+import { useRoute } from '../../components/strandparken/lib/use-route';
 import { Begge, type Shared } from '../../components/strandparken/sundhed/overblik/Begge';
 import { Overblik } from '../../components/strandparken/sundhed/overblik/Overblik';
 import { SegmentedControl } from '../../components/strandparken/ui/segmented-control';
@@ -43,34 +47,54 @@ const draft = (id: string, date: string, time: string, type: Meal['type'], items
 });
 const meal = (m: MealDraft): Meal => ({ ...m, portions: [{ person: 'jonas', portionG: m.totalG, ...sumItems(m.items) }] });
 
-/** Sundhed › Mad with made-up foods; what is logged lasts until a refresh. */
-function MadDemo() {
-  const [meals, setMeals] = useState<Meal[]>([
-    meal(draft('1', '2026-12-23', '12:10', 'lunch', [{ ...FOODS[2], g: 120 }, { ...FOODS[3], g: 110 }])),
-    meal(draft('2', TODAY, '07:40', 'breakfast', [{ ...FOODS[0], g: 250 }, { ...FOODS[1], g: 80 }])),
-  ]);
-  const [favorites, setFavorites] = useState<Favorite[]>([{ id: 'f', name: 'Kylling og ris', items: [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }] }]);
-  const actions = useMemo<LogActions>(() => ({
-    foods: loadFoods,
-    lookUp: lookUpBarcode,
-    save: async (m) => { setMeals((all) => [...all.filter((x) => x.id !== m.id), meal(m)].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))); return true; },
-    addFavorite: async (name, items) => { setFavorites((all) => [...all, { id: name, name, items }]); return true; },
-    removeFavorite: async (f) => { setFavorites((all) => all.filter((x) => x.id !== f.id)); return true; },
-    remove: (m) => setMeals((all) => all.filter((x) => x.id !== m.id)),
-  }), []);
+const event = (date: string, title: string) => ({ sourceId: 's', title, start: date, end: addDays(date, 1), allDay: true, color: 'cal-4', shared: false, mine: true, stale: false });
+const demoHabit = (id: string, title: string, tracking: Habit['tracking']): Habit => ({
+  id, title, tracking, owner: 'b', frequency: { kind: 'daily' }, rule: tracking === 'automatic' ? { metric: 'steps', op: '>=', threshold: 10_000 } : null, color: 'sage', icon: null, reminderTime: null, archivedAt: null, createdAt: '2026-12-01T08:00:00Z',
+});
+
+/** Sundhed › Ugen and a day, with made-up numbers; what is logged lasts until a refresh. `?uge&andre` is the other person's. */
+function UgeDemo({ others }: { others: boolean }) {
+  const { path } = useRoute();
   const { profile, goal } = readForm({ ...emptyForm, birthYear: '1990', height: '170', weight: '75', target: '70' }, null, TODAY);
+  const big = (d: string, g: number) => meal(draft(d, d, '18:40', 'dinner', [{ ...FOODS[4], g }, { ...FOODS[5], g }]));
+  const [data, setData] = useState<UgeData>({
+    plan: { profile, goal, saved: true }, shares: others ? true : null,
+    weights: [{ date: '2026-12-15', kg: 75.4 }, { date: '2026-12-22', kg: 75 }, { date: TODAY, kg: 74.9 }],
+    meals: [big('2026-12-21', 560), big('2026-12-22', 690), meal(draft('1', '2026-12-23', '12:10', 'lunch', [{ ...FOODS[2], g: 420 }, { ...FOODS[3], g: 510 }])),
+      meal({ ...draft('2', TODAY, '07:45', 'breakfast', [{ ...FOODS[0], g: 250 }, { ...FOODS[1], g: 80 }]) }), meal({ ...draft('3', TODAY, '12:15', 'lunch', [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }]), confidence: 'medium' })],
+    favorites: [{ id: 'f', name: 'Kylling og ris', items: [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }] }],
+    reservations: [],
+  });
+  const [ticks, setTicks] = useState<Completion[]>(['2026-12-21', '2026-12-22', TODAY].map((date) => ({ habitId: 'k', date, completedBy: 'b', source: 'manual' })));
+  const actions = useMemo<UgeActions>(() => {
+    const change = (fn: (d: UgeData) => Partial<UgeData>) => { setData((d) => ({ ...d, ...fn(d) })); return Promise.resolve(true); };
+    return {
+      foods: loadFoods, lookUp: lookUpBarcode,
+      save: (m) => change((d) => ({ meals: [...d.meals.filter((x) => x.id !== m.id), meal(m)] })),
+      addFavorite: (name, items) => change((d) => ({ favorites: [...d.favorites, { id: name, name, items }] })),
+      removeFavorite: (f) => change((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) })),
+      remove: (m) => void change((d) => ({ meals: d.meals.filter((x) => x.id !== m.id) })),
+      reserve: (r) => change((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] })),
+      share: (shares) => change(() => ({ shares })),
+    };
+  }, []);
+  const uge: Uge = { status: 'ready', data, actions, hiddenActive: others, health: useMemo(() => healthFixture(TODAY, 30, 'oura').days, []) };
+  const habits = {
+    state: { status: 'ready' as const, habits: [demoHabit('k', 'Kreatin', 'manual'), demoHabit('v', 'Vitaminer', 'manual'), demoHabit('s', '10.000 skridt', 'automatic')], completions: ticks },
+    setDone: async (h: Habit, done: boolean, date = TODAY) => { setTicks((t) => (done ? [...t, { habitId: h.id, date, completedBy: 'b', source: 'manual' }] : t.filter((c) => c.habitId !== h.id || c.date !== date))); return true; },
+  };
   return (
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
       <h1 className="sp-title-page">Sundhed</h1>
-      <SegmentedControl aria-label="Visning" options={['Overblik', 'Mad', 'Vaner', 'Mål'].map((l) => ({ value: l, label: l }))} value="Mad" />
-      <MadDay today={TODAY} person="jonas" plan={{ profile, goal, saved: true }} weights={[]} meals={meals} favorites={favorites} active={{}} actions={actions} />
+      <SegmentedControl aria-label="Visning" options={['Ugen', 'Overblik', 'Vaner', 'Mål'].map((l) => ({ value: l, label: l }))} value="Ugen" />
+      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost')]} dinners={{ [TODAY]: 'Andesteg med brune kartofler' }} />
     </main>
   );
 }
 
 /**
  * Sundhed › Overblik with made-up numbers, only in `astro dev`. `?kilde=oura` shows the Oura shape, `?dage=3` a person who has
- * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?mad` Mad, `?andre` the other person's page with only the base metrics shared.
+ * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?uge` Ugen, `?andre` the other person's page with only the base metrics shared.
  */
 export default function SundhedDemo() {
   const q = new URLSearchParams(window.location.search);
@@ -88,7 +112,7 @@ export default function SundhedDemo() {
       habits: others ? [] : [{ id: 'demo', title: 'Skærmfri aften', since: f.days[0].date, dates: f.habit }],
     };
   }, [source, count, others]);
-  if (q.has('mad')) return <MadDemo />;
+  if (q.has('uge')) return <UgeDemo others={others} />;
   if (q.has('maal')) return <MaalDemo />;
   if (q.has('begge')) {
     const side = (person: 'jonas' | 'camilla', from: 'garmin' | 'oura') => ({ person, days: healthFixture(TODAY, 180, from).days, hidden: [] });
