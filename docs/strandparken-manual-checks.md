@@ -294,7 +294,7 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 
 ## Træning (ADR-15)
 
-- [ ] Migration `strandparken_training` applied.
+- [x] Migration `strandparken_training` applied (20270101194310).
 - [ ] With a calendar added in Indstillinger, Ugen asks about a title like "Spinning". After the answer it is listed under Træning, and the same title is not asked about again, also after a reload.
 - [ ] After a workout with the watch on, the count goes up and the calendar's training is no longer dashed.
 - [ ] On a day, tick "Styrke": the week's count goes up. The other person sees it only when "Vis min belastning og træning" is on.
