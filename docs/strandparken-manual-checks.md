@@ -10,7 +10,7 @@ Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan
 
 ## Sundhed: Ugen and a day's details (1 Jan 2027, ADR-13)
 
-- [ ] `strandparken_reservations` applied to production before the merge, and its policy checks run there (rolled back).
+- [x] `20270101134835_strandparken_reservations` applied to production (1 Jan), and its 10 policy checks passed there (rolled back).
 - [ ] `calendar` and `widget-today` deployed (both read seven days of calendar now). Hjem still shows only today and tomorrow.
 - [ ] Sundhed opens on Ugen. Tap a day, go to the next day, and press Back: the week is shown again.
 - [ ] A calendar event this week called "Middag hos …" gives a suggestion. "Sæt af" makes that day's bar higher and the others lower.
