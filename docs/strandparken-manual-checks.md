@@ -8,9 +8,16 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: coach and weekly adjustment (1 Jan 2027, ADR-18)
+
+- [ ] Migration `strandparken_adjust` applied to production, then `widget-today` deployed.
+- [ ] Ugen shows one message in the morning, and the portion for a planned recipe after 16.30. Both are on the day's timeline.
+- [ ] On a Monday the message sums up the week before, and the numbers match Ugen.
+- [ ] After three weeks with weigh-ins and logged food: an adjustment is told once, and Mål shows it.
+
 ## Sundhed: a meal from a photo (1 Jan 2027, ADR-17)
 
-- [ ] `meal-photo` deployed.
+- [x] `meal-photo` deployed (1 Jan).
 - [ ] On an iPhone: Log mad, Foto, take a picture of a plate. Names and grams are sensible, and rice or pasta counts as cooked.
 - [ ] A food that is not found asks for a food, and counts once it is picked.
 - [ ] A photo without food gives a message, and the meal can still be logged by searching.

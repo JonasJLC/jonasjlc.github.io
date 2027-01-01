@@ -15,6 +15,7 @@ const toProfile = (r: Tables<'sp_health_profiles'>): Profile => ({
 const toGoal = (r: Tables<'sp_weight_goals'>): Goal => ({
   startKg: Number(r.start_kg), targetKg: Number(r.target_kg), paceKg: Number(r.pace_kg), startDate: r.start_date,
   training: { strength: r.strength_per_week, cardio: r.cardio_per_week, mobility: r.mobility_per_week },
+  adjustKcal: r.adjust_kcal ?? 0, adjustStep: r.adjust_step ?? 0, adjustedOn: r.adjusted_on ?? null,
 });
 
 export type Plan = { profile: Profile; goal: Goal; saved: boolean };
@@ -49,9 +50,18 @@ export async function savePlan(householdId: string, person: Person, p: Profile, 
   if (profile.error) throw profile.error;
   const goal = await c.from('sp_weight_goals').upsert({
     ...who, start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg, start_date: g.startDate,
-    strength_per_week: g.training.strength, cardio_per_week: g.training.cardio, mobility_per_week: g.training.mobility,
+    strength_per_week: g.training.strength, cardio_per_week: g.training.cardio, mobility_per_week: g.training.mobility, adjust_kcal: g.adjustKcal ?? 0,
   }, { onConflict: 'household_id,person' });
   if (goal.error) throw goal.error;
+}
+
+/** Stores this week's adjustment. False when another phone already did, so it is never added twice. */
+export async function saveAdjustment(person: Person, step: number, total: number, today: IsoDate, monday: IsoDate): Promise<boolean> {
+  const c = await getClient();
+  const { data, error } = await c.from('sp_weight_goals').update({ adjust_kcal: total, adjust_step: step, adjusted_on: today })
+    .eq('person', keyFromPerson(person)).or(`adjusted_on.is.null,adjusted_on.lt.${monday}`).select('person');
+  if (error) throw error;
+  return data.length > 0;
 }
 
 /** The weigh-ins of the last `days` days, oldest first, plus the newest one before that when there are none. */

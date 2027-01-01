@@ -5,7 +5,7 @@ const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 const kilo = (n: number) => Math.abs(n).toLocaleString('da-DK', { maximumFractionDigits: 2 });
 
 /** The week's budget and what it means per day, worked out from the form as it stands. */
-export function BudgetCard({ targets }: { targets: Targets }) {
+export function BudgetCard({ targets, adjusted = 0 }: { targets: Targets; adjusted?: number }) {
   const { macros, dinner } = targets;
   return (
     <Card className="flex flex-col gap-2" aria-live="polite">
@@ -16,6 +16,7 @@ export function BudgetCard({ targets }: { targets: Targets }) {
         Du forbrænder ca. {whole(targets.maintenance)} kcal om dagen. Aftensmaden får ca. {whole(dinner.kcal)} kcal (P{dinner.protein} K{dinner.carbs} F{dinner.fat}).
         {targets.weeksLeft !== null && ` Med ${kilo(targets.paceKg)} kg om ugen når du målet om ca. ${targets.weeksLeft} ${targets.weeksLeft === 1 ? 'uge' : 'uger'}.`}
       </p>
+      {adjusted !== 0 && <p className="sp-caption text-sp-muted">Heraf {adjusted > 0 ? '+' : '−'}{whole(Math.abs(adjusted))} kcal om dagen, justeret efter din vægt og det, du har logget.</p>}
       {targets.limited && (
         <p className="sp-caption text-sp-danger">
           Tempoet kræver mindre end dit minimum på {whole(targets.min)} kcal om dagen, så budgettet stopper dér.

@@ -114,7 +114,7 @@ function UgeDemo({ others }: { others: boolean }) {
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
       <h1 className="sp-title-page">Sundhed</h1>
       <SegmentedControl aria-label="Visning" options={['Ugen', 'Overblik', 'Vaner', 'Mål'].map((l) => ({ value: l, label: l }))} value="Ugen" />
-      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost'), { ...event(TODAY, 'Spinning med Lars'), start: `${TODAY}T16:00:00.000Z`, end: `${TODAY}T17:00:00.000Z`, allDay: false }, { ...event('2026-12-27', 'Crossfit'), start: '2026-12-27T09:00:00.000Z', end: '2026-12-27T10:00:00.000Z', allDay: false }]} dinners={{ [TODAY]: { title: RECIPE.title, recipe: RECIPE, servings: 4 } }} recipes={[RECIPE]} />
+      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost'), { ...event(TODAY, 'Spinning med Lars'), start: `${TODAY}T16:00:00.000Z`, end: `${TODAY}T17:00:00.000Z`, allDay: false }, { ...event('2026-12-27', 'Crossfit'), start: '2026-12-27T09:00:00.000Z', end: '2026-12-27T10:00:00.000Z', allDay: false }]} dinners={{ [TODAY]: { title: RECIPE.title, recipe: RECIPE, servings: 4 } }} recipes={[RECIPE]} time={q.get('kl') ?? undefined} />
       {q.has('opskrift') && <RecipeNutrition recipe={RECIPE} onLink={async () => true} />}
     </main>
   );
@@ -122,7 +122,7 @@ function UgeDemo({ others }: { others: boolean }) {
 
 /**
  * Sundhed › Overblik with made-up numbers, only in `astro dev`. `?kilde=oura` shows the Oura shape, `?dage=3` a person who has
- * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?uge` Ugen (`&alene` the other does not share, `&opskrift` a recipe's nutrition), `?andre` the other person's page with only the base metrics shared.
+ * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?uge` Ugen (`&alene` the other does not share, `&opskrift` a recipe's nutrition, `&kl=16:45` the time the coach goes by), `?andre` the other person's page with only the base metrics shared.
  */
 export default function SundhedDemo() {
   const q = new URLSearchParams(window.location.search);

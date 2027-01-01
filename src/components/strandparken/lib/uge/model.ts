@@ -65,7 +65,7 @@ export type TimelineEntry = {
   key: string;
   /** "07:05". */
   time: string;
-  kind: 'sleep' | 'meal' | 'workout' | 'dinner';
+  kind: 'sleep' | 'meal' | 'workout' | 'dinner' | 'coach';
   label: string; text: string;
   /** Not happened yet: drawn dashed. */
   planned: boolean;
@@ -77,8 +77,9 @@ const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 const hours = (min: number) => `${Math.floor(min / 60)} t ${Math.round(min % 60)} m`;
 
 /** The day in the order it happens: the night, meals, workouts from the watch, and Madplan's dinner until one is logged. */
-export function timeline({ date, today, meals, person, health, dinner, training = [] }: {
+export function timeline({ date, today, meals, person, health, dinner, training = [], coach = [] }: {
   date: IsoDate; today: IsoDate; meals: readonly Meal[]; person: Person; health: DayView | null; dinner: string | null; /** The calendar's training this day. */ training?: readonly Planned[];
+  /** What the coach says today, with the time. */ coach?: readonly { time: string; text: string }[];
 }): TimelineEntry[] {
   const out: TimelineEntry[] = [];
   const sleep = health?.detail?.sleep_detail;
@@ -105,6 +106,7 @@ export function timeline({ date, today, meals, person, health, dinner, training 
     if (p.done && out.some((e) => e.kind === 'workout')) continue;
     out.push({ key: `t${i}`, time: p.time ?? '12:00', kind: 'workout', label: p.done ? 'Træning' : date < today ? 'Kalender · ikke registreret' : 'Planlagt · Kalender', text: p.title, planned: !p.done });
   }
+  for (const [i, c] of coach.entries()) out.push({ key: `c${i}`, time: c.time, kind: 'coach', label: 'Coach', text: c.text, planned: false });
   const eaten = out.some((e) => e.meal?.type === 'dinner');
   if (dinner && date >= today && !eaten) out.push({ key: 'dinner', time: DINNER_TIME, kind: 'dinner', label: 'Planlagt · Madplan', text: dinner, planned: true });
   return out.sort((a, b) => a.time.localeCompare(b.time));
