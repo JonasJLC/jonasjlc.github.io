@@ -190,7 +190,7 @@ test('the widget\'s budget is the app\'s budget', () => {
     const today = addDays('2027-01-04', rnd(14));
     const monday = today < '2027-01-11' ? '2027-01-04' : '2027-01-11';
     const p = { sex: rnd(2) ? 'male' : 'female', birthYear: 1960 + rnd(45), heightCm: 155 + rnd(40), activity: ['sedentary', 'light', 'moderate', 'high'][rnd(4)], minKcal: rnd(3) ? null : 1700, ceilingPct: rnd(40), activePct: rnd(101) };
-    const g = { startKg: 60 + rnd(40), targetKg: 60 + rnd(40), paceKg: rnd(6) / 10, startDate: '2027-01-01', training: {} };
+    const g = { startKg: 60 + rnd(40), targetKg: 60 + rnd(40), paceKg: rnd(6) / 10, startDate: '2027-01-01', training: {}, adjustKcal: rnd(3) ? 0 : 10 * (rnd(81) - 40) };
     const weights = Array.from({ length: rnd(4) }, (_, n) => ({ date: addDays(today, -n * (1 + rnd(5))), kg: 60 + rnd(300) / 10 })).filter((w, n, all) => all.findIndex((x) => x.date === w.date) === n);
     const inputs = {}; const meals = []; const daily = []; const reserved = [];
     for (let d = monday, n = 0; n < 7; n++, d = addDays(d, 1)) {
@@ -205,7 +205,7 @@ test('the widget\'s budget is the app\'s budget', () => {
     const app = planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, kg, today) }, inputs, today, monday);
     const widget = budgetToday({
       profile: { sex: p.sex, birth_year: p.birthYear, height_cm: p.heightCm, activity: p.activity, min_kcal: p.minKcal, ceiling_pct: p.ceilingPct, active_pct: p.activePct },
-      goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg }, weights, meals, daily, reserved,
+      goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg, adjust_kcal: g.adjustKcal }, weights, meals, daily, reserved,
     }, today);
     assert.deepEqual([widget.budget, widget.left], [app.days.find((d) => d.date === today).budget, app.leftToday], `case ${i}`);
   }

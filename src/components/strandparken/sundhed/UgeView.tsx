@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, PartyPopper, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { Message } from '../lib/coach/model';
 import type { DayBudget, WeekPlan } from '../lib/budget/model';
 import { addDays, isoWeek, mondayOf, weekdayLong, type IsoDate } from '../lib/madplan/dates';
 import { people, type Person } from '../lib/people';
@@ -11,6 +12,7 @@ import { cn } from '../lib/utils';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Icon } from '../ui/icon';
+import { CoachCard } from './CoachCard';
 import { ConfirmTraining, TrainingCard } from './TrainingCard';
 
 const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
@@ -29,12 +31,14 @@ type Props = {
   /** The other person's watch numbers are not shared, so the week can look a little smaller than on their own phone. */
   hiddenActive: boolean;
   training: TrainingWeek;
+  /** What the coach says now; null when there is nothing to say. */
+  coach: Message | null;
   /** A calendar title that sounds like training and has not been answered for. */
   ask: { title: string; guess: TrainingType } | null; onAnswer: (title: string, type: TitleType) => void;
 };
 
 /** Sundhed › Ugen: what is left of the week, its seven days, and what can be planned for (concept A). */
-export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive, training, ask, onAnswer }: Props) {
+export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive, training, ask, onAnswer, coach }: Props) {
   const current = monday === mondayOf(today);
   const other = people[person === 'jonas' ? 'camilla' : 'jonas'].name;
   const planned = reservations.filter((r) => r.kcal > 0 && r.date >= monday && r.date <= addDays(monday, 6)).sort((a, b) => a.date.localeCompare(b.date));
@@ -67,6 +71,8 @@ export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday,
           <p className="sp-body">{people[person].name} har ikke sat et mål endnu.</p>
         )}
       </Card>
+
+      {current && coach && <CoachCard message={coach} today={today} />}
 
       {isOwner && current && <Button onClick={onLog}><Icon icon={Plus} />Log måltid</Button>}
 

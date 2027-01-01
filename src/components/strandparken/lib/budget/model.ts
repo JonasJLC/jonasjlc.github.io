@@ -31,7 +31,9 @@ export type TrainingType = (typeof trainingTypes)[number]['value'];
 export type TrainingGoals = Record<TrainingType, number>;
 
 /** `paceKg` is kg a week, never negative: the direction follows from start and target. */
-export type Goal = { startKg: number; targetKg: number; paceKg: number; startDate: IsoDate; training: TrainingGoals };
+export type Goal = { startKg: number; targetKg: number; paceKg: number; startDate: IsoDate; training: TrainingGoals;
+  /** Learned from the weight (ADR-18): added to what an ordinary day burns, and when it was last changed by how much. */
+  adjustKcal?: number; adjustStep?: number; adjustedOn?: IsoDate | null };
 export type Weight = { date: IsoDate; kg: number };
 
 export type Check = { ok: true } | { ok: false; error: string };
@@ -88,7 +90,7 @@ export type Targets = {
 export function targetsFor(p: Profile, g: Goal, weightKg: number, today: IsoDate): Targets {
   const age = Number(today.slice(0, 4)) - p.birthYear;
   const base = bmr({ sex: p.sex, age, heightCm: p.heightCm, weightKg });
-  const maintenance = Math.round(base * factorOf(p.activity));
+  const maintenance = Math.round(base * factorOf(p.activity)) + (g.adjustKcal ?? 0);
   const direction = Math.sign(g.targetKg - g.startKg);
   const left = (g.targetKg - weightKg) * direction;
   const active = direction !== 0 && left > 0;

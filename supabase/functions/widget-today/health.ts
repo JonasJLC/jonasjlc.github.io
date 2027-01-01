@@ -2,7 +2,7 @@
 // when the widget asks with `?sundhed`. No model call: watch data never goes to an AI.
 
 export interface ProfileRow { sex: string; birth_year: number; height_cm: number | string; activity: string; min_kcal: number | null; ceiling_pct: number; active_pct: number }
-export interface GoalRow { start_kg: number | string; target_kg: number | string; pace_kg: number | string }
+export interface GoalRow { start_kg: number | string; target_kg: number | string; pace_kg: number | string; adjust_kcal?: number }
 export interface HabitRow { id: string; title: string; tracking: string; frequency: string; per_week_count: number | null; weekdays: number[] | null; rule: unknown }
 export interface DailyRow { date: string; source: string; steps: number | null; detail: unknown }
 /** Everything from Monday to today, for one person. */
@@ -64,7 +64,7 @@ export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' |
   const male = p.sex === 'male';
   const rest = 10 * kg + 6.25 * Number(p.height_cm) - 5 * (Number(today.slice(0, 4)) - p.birth_year) + (male ? 5 : -161);
   const factor = factors[p.activity] ?? factors.light;
-  const maintenance = Math.round(rest * factor);
+  const maintenance = Math.round(rest * factor) + (g.adjust_kcal ?? 0);
   const direction = Math.sign(Number(g.target_kg) - Number(g.start_kg));
   const active = direction !== 0 && (Number(g.target_kg) - kg) * direction > 0;
   const min = Math.max(male ? 1500 : 1200, p.min_kcal ?? 0);

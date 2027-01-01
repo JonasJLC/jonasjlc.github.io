@@ -94,7 +94,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-const dots = { sleep: 'bg-sp-dash', meal: 'bg-sp-primary', workout: 'bg-sp-cal-2', dinner: '' } as const;
+const dots = { sleep: 'bg-sp-dash', meal: 'bg-sp-primary', workout: 'bg-sp-cal-2', coach: 'bg-sp-cal-4', dinner: '' } as const;
 
 function Entry({ entry: e, last, onOpen }: { entry: TimelineEntry; last: boolean; onOpen: (() => void) | null }) {
   const label = e.meal ? mealLabel(e.meal.type) + (e.meal.source === 'photo' ? ' · foto' : '') : e.label;

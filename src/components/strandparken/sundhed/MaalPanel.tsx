@@ -57,7 +57,10 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
     return () => { gone = true; };
   }, [person, today]);
 
-  const { profile, goal } = readForm(form, savedGoal, today);
+  const read = readForm(form, savedGoal, today);
+  const { profile } = read;
+  // The correction was learned for one activity level, so another level starts without it.
+  const goal = { ...read.goal, adjustKcal: savedForm?.activity === form.activity ? savedGoal?.adjustKcal ?? 0 : 0 };
   const check = validate(profile, goal, today);
   const weightKg = currentWeight(weights, goal, today);
   const targets = check.ok ? targetsFor(profile, goal, weightKg, today) : null;
@@ -170,7 +173,7 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
 
   return (
     <div className="flex flex-col gap-sp-gap">
-      {targets && <BudgetCard targets={targets} />}
+      {targets && <BudgetCard targets={targets} adjusted={goal.adjustKcal} />}
       {weights.length > 0 && <WeightCard weights={weights} current={weightKg} today={today} busy={busy !== null} onSave={weigh} />}
       <GoalForm
         form={form} onChange={setForm} askWeight={weights.length === 0}

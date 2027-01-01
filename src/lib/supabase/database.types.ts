@@ -228,9 +228,9 @@ export type Database = {
         Relationships: Rel[];
       };
       sp_weight_goals: {
-        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week: number; cardio_per_week: number; mobility_per_week: number };
-        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number };
-        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; start_kg?: number; target_kg?: number; pace_kg?: number; start_date?: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number };
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week: number; cardio_per_week: number; mobility_per_week: number; adjust_kcal: number; adjust_step: number; adjusted_on: string | null };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number; adjust_kcal?: number; adjust_step?: number; adjusted_on?: string | null };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; start_kg?: number; target_kg?: number; pace_kg?: number; start_date?: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number; adjust_kcal?: number; adjust_step?: number; adjusted_on?: string | null };
         Relationships: Rel[];
       };
       sp_weights: {

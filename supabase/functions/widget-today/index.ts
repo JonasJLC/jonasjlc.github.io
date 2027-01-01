@@ -51,7 +51,7 @@ function deps(): WidgetDeps {
       const own = (table: string, columns: string) => admin.from(table).select(columns).eq('household_id', m.householdId).eq('person', m.person);
       const [profile, goal, weights, portions, reserved, daily, habits, completions, titles] = await Promise.all([
         own('sp_health_profiles', 'sex, birth_year, height_cm, activity, min_kcal, ceiling_pct, active_pct'),
-        own('sp_weight_goals', 'start_kg, target_kg, pace_kg'),
+        own('sp_weight_goals', 'start_kg, target_kg, pace_kg, adjust_kcal'),
         own('sp_weights', 'date, kg').lte('date', today).order('date', { ascending: false }).limit(30),
         own('sp_meal_portions', 'kcal, meal:sp_meals!inner(date, type)').gte('meal.date', monday).lte('meal.date', today),
         own('sp_kcal_reservations', 'date, kcal').gte('date', monday).lte('date', sunday),

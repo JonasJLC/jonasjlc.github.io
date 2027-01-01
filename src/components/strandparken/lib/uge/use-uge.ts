@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { notify } from '../../ui/toast';
 import { currentWeight, validate, type Weight } from '../budget/model';
-import { loadPlan, loadWeights, type Plan } from '../budget/repo';
+import { weeklyAdjustment } from '../coach/adjust';
+import { loadPlan, loadWeights, saveAdjustment, type Plan } from '../budget/repo';
 import { type Favorite, type Food, type Item, type Meal, type WeekData } from '../food/model';
 import { deleteFavorite, deleteMeal, deletePot, loadFavorites, loadFoods, loadMeals, loadPots, lookUpBarcode, saveFavorite, saveMeal, savePot, type MealDraft } from '../food/repo';
 import type { PhotoMeal } from '../food/photo';
@@ -151,6 +152,18 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
       }, on ? 'Delingen er slået til.' : undefined),
     };
   }, [householdId, me, today, from, patch]);
+
+  // Once a week, on the person's own phone, when the watch data is there too.
+  const healthReady = health.status === 'ready';
+  useEffect(() => {
+    if (person !== me || state.status !== 'ready' || !healthReady) return;
+    const week = weekData(state.data, health.days, person, today);
+    const change = week && weeklyAdjustment(week, state.data.weights, today);
+    if (!change) return;
+    saveAdjustment(person, change.step, change.total, today, mondayOf(today)).then((saved) => {
+      if (saved) patch((d) => ({ plan: d.plan && { ...d.plan, goal: { ...d.plan.goal, adjustKcal: change.total, adjustStep: change.step, adjustedOn: today } } }));
+    }).catch(() => { /* the next visit tries again */ });
+  }, [person, me, state, healthReady, health.days, today, patch]);
 
   return { ...state, health: health.days, hiddenActive: health.hidden.includes('training'), actions };
 }
