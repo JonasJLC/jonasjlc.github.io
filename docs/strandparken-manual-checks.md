@@ -10,7 +10,7 @@ Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan
 
 ## Sundhed: coach and weekly adjustment (1 Jan 2027, ADR-18)
 
-- [ ] Migration `strandparken_adjust` applied to production, then `widget-today` deployed.
+- [x] Migration `strandparken_adjust` applied to production, then `widget-today` deployed (1 Jan).
 - [ ] Ugen shows one message in the morning, and the portion for a planned recipe after 16.30. Both are on the day's timeline.
 - [ ] On a Monday the message sums up the week before, and the numbers match Ugen.
 - [ ] After three weeks with weigh-ins and logged food: an adjustment is told once, and Mål shows it.
