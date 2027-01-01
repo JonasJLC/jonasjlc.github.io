@@ -1,9 +1,10 @@
 // Today's summary for the iPhone widget: dinner, to-dos, the rest of today's calendar and how much is on the shopping list.
 // Read only. The widget sends its own key (made in Indstillinger › Widget); only the key's SHA-256 is stored.
-// Health data is left out on purpose: a widget can be read by anyone who sees the phone.
+// Health data is sent only to a widget that asks for it (`?sundhed`), and only the key's own person's (health.ts).
 import type { CalendarEvent, EventsResult } from '../calendar/logic.ts';
 import { copenhagenDate } from '../calendar/ics.ts';
 import { HttpError, json } from '../_shared/http.ts';
+import { healthSummary, mondayOf, sundayOf, type HealthRows, type HealthSummary } from './health.ts';
 import { emojiFor, pictureFor, type DishPhoto } from './dish.ts';
 
 export const MAX_TODOS = 6;
@@ -29,6 +30,8 @@ export interface WidgetDeps {
   photos(householdId: string): Promise<DishPhoto[]>;
   /** A short-lived address for a photo in the private bucket, or null. */
   sign(path: string): Promise<string | null>;
+  /** The member's own health rows from `monday` to `today`; reservations to `sunday`. */
+  health(member: Member, monday: string, today: string, sunday: string): Promise<HealthRows>;
   now?: () => Date;
 }
 
@@ -53,6 +56,8 @@ export interface TodaySummary {
   events: { title: string; start: string; end: string; allDay: boolean }[] | null;
   /** Different items still to buy. */
   shopping: number;
+  /** Only when asked for. Null when it could not be read. */
+  health?: HealthSummary | null;
 }
 
 /** `spw_` and 32 random bytes in base64url. */
@@ -96,17 +101,18 @@ export function restOfToday(events: readonly CalendarEvent[], today: string, now
     .map(({ title, start, end, allDay }) => ({ title, start, end, allDay }));
 }
 
-export async function summarise(member: Member, deps: WidgetDeps): Promise<TodaySummary> {
+export async function summarise(member: Member, deps: WidgetDeps, withHealth = false): Promise<TodaySummary> {
   const now = deps.now?.() ?? new Date();
   const today = copenhagenDate(now);
   const tomorrow = nextDay(today);
-  const [plan, todos, shopping, calendar, photos] = await Promise.all([
+  const [plan, todos, shopping, calendar, photos, health] = await Promise.all([
     deps.plan(member.householdId, [today, tomorrow]),
     deps.todos(member.householdId),
     deps.shopping(member.householdId),
     // A calendar problem must not take dinner and to-dos down with it.
     deps.calendar(member).catch(() => null),
     deps.photos(member.householdId).catch(() => []),
+    withHealth ? deps.health(member, mondayOf(today), today, sundayOf(today)).catch(() => null) : undefined,
   ]);
   const due = todos
     .filter((t): t is TodoRow & { due_date: string } => t.due_date !== null && t.due_date <= today)
@@ -115,6 +121,7 @@ export async function summarise(member: Member, deps: WidgetDeps): Promise<Today
   const later = todos.filter((t) => t.due_date !== null && t.due_date > today).sort((a, b) => a.due_date!.localeCompare(b.due_date!));
   const undated = todos.filter((t) => t.due_date === null).reverse();
   const [dinner, dinnerTomorrow] = await Promise.all([today, tomorrow].map((d) => dinnerOn(plan, d, photos, deps.sign)));
+  const events = calendar && restOfToday(calendar.events, today, now);
   return {
     today,
     updatedAt: now.toISOString(),
@@ -126,8 +133,9 @@ export async function summarise(member: Member, deps: WidgetDeps): Promise<Today
       due: due.length,
       open: todos.length,
     },
-    events: calendar && restOfToday(calendar.events, today, now),
+    events,
     shopping: new Set(shopping.map((s) => s.canonical_name || s.name.trim().toLowerCase())).size,
+    ...(health === undefined ? {} : { health: health && healthSummary(now, events ?? [], health) }),
   };
 }
 
@@ -140,7 +148,7 @@ export async function handleWidget(req: Request, deps: WidgetDeps): Promise<Resp
     if (!KEY.test(key)) throw new HttpError(401, 'unauthorized');
     const member = await deps.member(await hashKey(key));
     if (!member) throw new HttpError(401, 'unauthorized');
-    return json(await summarise(member, deps), 200, origin);
+    return json(await summarise(member, deps, new URL(req.url).searchParams.has('sundhed')), 200, origin);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.code }, e.status, origin);
     // Only the error's class goes to the logs: messages can carry household data.

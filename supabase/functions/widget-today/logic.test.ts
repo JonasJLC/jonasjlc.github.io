@@ -1,6 +1,7 @@
 // Run: deno test --node-modules-dir=none --no-lock --allow-env supabase/functions
 import assert from 'node:assert/strict';
 import type { CalendarEvent } from '../calendar/logic.ts';
+import { nextAction } from './health.ts';
 import { emojiFor, pictureFor } from './dish.ts';
 import { handleWidget, hashKey, KEY, summarise, type Member, type WidgetDeps } from './logic.ts';
 
@@ -40,10 +41,22 @@ function fake(over: Partial<WidgetDeps> = {}): WidgetDeps {
     }),
     photos: () => Promise.resolve([{ title: 'Flæskestegssandwich', path: 'h1/r2/thumb.jpg' }]),
     sign: (path) => Promise.resolve(`https://signed.test/${path}`),
+    health: () => Promise.resolve(own),
     now: () => now,
     ...over,
   };
 }
+const own = {
+  profile: { sex: 'male', birth_year: 1990, height_cm: 180, activity: 'light', min_kcal: null, ceiling_pct: 25, active_pct: 50 }, goal: { start_kg: 85, target_kg: 80, pace_kg: 0.5 },
+  weights: [], meals: [{ date: '2026-12-23', type: 'lunch', kcal: 600 }], reserved: [], daily: [{ date: '2026-12-23', source: 'garmin', steps: 6240, detail: {} }],
+  habits: [
+    { id: 'k', title: 'Kreatin', tracking: 'manual', frequency: 'daily', per_week_count: null, weekdays: null, rule: null },
+    { id: 's', title: '10.000 skridt', tracking: 'automatic', frequency: 'daily', per_week_count: null, weekdays: null, rule: { metric: 'steps', op: '>=', threshold: 10000 } },
+    { id: 'm', title: 'Mandag', tracking: 'manual', frequency: 'weekdays', per_week_count: null, weekdays: [1], rule: null },
+  ],
+  completions: [], titles: [{ title: 'spinning', type: 'cardio' }],
+};
+
 const get = (auth?: string, method = 'GET') =>
   new Request('https://example.test/widget-today', { method, headers: auth ? { Authorization: auth } : {} });
 
@@ -123,4 +136,27 @@ Deno.test('a borrowed photo is of the same kind of dish, or there is none', () =
 Deno.test('the emoji says what the dish is before what is in it', () => {
   const e = { Sandwich: '🥪', Kyllingesuppe: '🍲', 'Nudelsuppe med kylling': '🍜', 'Cheeseburgersuppe med grøntsager': '🍲', Tacosalat: '🥗', Juleaften: '🎄', 'Salat med and og mango': '🥗', Takeaway: '🥡', 'Noget nyt': '🍽️' };
   for (const [title, emoji] of Object.entries(e)) assert.equal(emojiFor(title), emoji, title);
+});
+
+Deno.test('health is sent only to a widget that asks, and a failure leaves the rest', async () => {
+  const ask = (url: string, deps = fake()) => handleWidget(new Request(url, { headers: { Authorization: `Bearer ${key}` } }), deps).then((r) => r.json());
+  assert.ok(!('health' in await ask('https://example.test/widget-today')));
+  const s = await ask('https://example.test/widget-today?sundhed=1');
+  assert.deepEqual([s.health.steps, s.health.stepGoal, s.health.budget - s.health.left], [6240, 10000, 600]);
+  assert.deepEqual(s.health.habits, [{ title: 'Kreatin', done: false }, { title: '10.000 skridt', done: false }]);
+  const broken = await ask('https://example.test/widget-today?sundhed=1', fake({ health: () => Promise.reject(new Error('down')) }));
+  assert.deepEqual([broken.health, broken.dinner.title], [null, 'Quesadillas']);
+});
+
+Deno.test('the next action follows the clock', () => {
+  const at = (utc: string, over = {}, events: Parameters<typeof nextAction>[1] = []) => nextAction(new Date(`2026-12-23T${utc}:00Z`), events, { ...own, ...over }, 6240, 10000)?.text ?? null;
+  assert.equal(at('07:00'), 'Log morgenmad');
+  assert.equal(at('12:00'), 'Kryds af: Kreatin'); // lunch is logged
+  assert.equal(at('17:00'), 'Log aftensmad');
+  const done = { completions: [{ habit_id: 'k', date: '2026-12-23' }] };
+  assert.equal(at('15:00', done), '3.760 skridt mere');
+  assert.equal(at('12:00', done), null);
+  const spin = [{ title: 'Spinning', start: '2026-12-23T17:30:00Z', end: '2026-12-23T18:30:00Z', allDay: false }];
+  assert.equal(at('15:00', {}, spin), 'Spinning kl. 18.30');
+  assert.equal(at('15:00', { titles: [], ...done }, spin), '3.760 skridt mere');
 });
