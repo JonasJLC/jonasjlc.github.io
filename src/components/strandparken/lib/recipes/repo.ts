@@ -1,4 +1,6 @@
 import { getClient } from '../auth';
+import { keptFood } from '../food/recipe';
+import { canonicalName } from '../shopping/model';
 import { fitWithin } from './photo-jobs-model';
 import { cleanTags, parseAmount, parseSteps, type CategoryRow, type IngredientRow, type Recipe, type RecipeDraft, type RecipeRow } from './model';
 
@@ -188,6 +190,7 @@ export async function saveRecipe(householdId: string, { id, draft, photo, previo
 
   const kept = new Set(previous?.ingredients.map((i) => i.id) ?? []);
   const lines = draft.ingredients.filter((i) => i.name.trim());
+  const before = new Map(previous?.ingredients.map((i) => [i.id, i]));
   const rows = lines.map((i, position) => ({
     ...(kept.has(i.key) ? { id: i.key } : {}),
     household_id: householdId,
@@ -200,6 +203,7 @@ export async function saveRecipe(householdId: string, { id, draft, photo, previo
     scales: i.scales,
     canonical_name: i.canonicalName ?? null,
     grocery_category_id: i.groceryCategoryId ?? null,
+    ...keptFood(before.get(i.key), { name: i.name, amount: parseAmount(i.amount) ?? null, unit: i.unit.trim() || null }),
   }));
   // Two calls so every row in a call has the same columns: existing lines (with id) and new lines (id is generated).
   const existing = rows.filter((r) => 'id' in r);
@@ -226,4 +230,21 @@ export async function setArchived(id: string, archived: boolean): Promise<void> 
   const c = await getClient();
   const { error } = await c.from('sp_recipes').update({ archived_at: archived ? new Date().toISOString() : null }).eq('id', id);
   if (error) throw error;
+}
+
+/**
+ * Says which food an ingredient is (`frida:<id>`, `none`, or null for the app's own choice) and, for this line only, what it
+ * weighs. The food goes on every ingredient of the same name in the household's recipes, so it is chosen once.
+ */
+export async function linkIngredient(recipes: readonly Recipe[], ingredient: Pick<IngredientRow, 'id' | 'name'>, foodRef: string | null, foodG: number | null): Promise<void> {
+  const c = await getClient();
+  const name = canonicalName(ingredient.name);
+  const ids = recipes.flatMap((r) => r.ingredients.filter((i) => canonicalName(i.name) === name && i.food_ref !== foodRef).map((i) => i.id)).filter((id) => id !== ingredient.id);
+  const own = await c.from('sp_recipe_ingredients').update({ food_ref: foodRef, food_g: foodG }).eq('id', ingredient.id);
+  if (own.error) throw own.error;
+  // An id list goes in the address, so long lists are sent in parts.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await c.from('sp_recipe_ingredients').update({ food_ref: foodRef }).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+  }
 }

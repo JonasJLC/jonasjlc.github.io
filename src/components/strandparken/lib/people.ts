@@ -9,3 +9,6 @@ export const people: Record<Person, { name: string; initial: string; photo: stri
 /** The database stores the /ferie person keys: `a` is Camilla, `b` is Jonas (`household_members.person`). */
 export const personFromKey = (key: unknown): Person | null => (key === 'a' ? 'camilla' : key === 'b' ? 'jonas' : null);
 export const keyFromPerson = (person: Person): 'a' | 'b' => (person === 'camilla' ? 'a' : 'b');
+
+/** "Camillas", "Jonas'". */
+export const possessive = (name: string) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}s`);

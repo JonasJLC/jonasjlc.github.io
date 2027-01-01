@@ -2,6 +2,7 @@ import type { Tables } from '../../../../lib/supabase/database.types.ts';
 import { getClient } from '../auth';
 import type { IsoDate } from '../madplan/dates';
 import { keyFromPerson, personFromKey, type Person } from '../people';
+import type { Pot } from './recipe';
 import { foodFromOff, foodsFromFrida, mealTypes, readItems, type Confidence, type Favorite, type Food, type Item, type Meal, type MealSource } from './model';
 
 const PAGE = 1000;
@@ -71,6 +72,27 @@ export async function saveFavorite(householdId: string, person: Person, name: st
 export async function deleteFavorite(id: string): Promise<void> {
   const c = await getClient();
   const { error } = await c.from('sp_food_favorites').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function loadPots(): Promise<Pot[]> {
+  const c = await getClient();
+  const { data, error } = await c.from('sp_pots').select('id, name, grams').order('name');
+  if (error) throw error;
+  return data;
+}
+
+export async function savePot(householdId: string, pot: Omit<Pot, 'id'>): Promise<Pot> {
+  const c = await getClient();
+  const row = { id: crypto.randomUUID(), ...pot };
+  const { error } = await c.from('sp_pots').insert({ household_id: householdId, ...row });
+  if (error) throw error;
+  return row;
+}
+
+export async function deletePot(id: string): Promise<void> {
+  const c = await getClient();
+  const { error } = await c.from('sp_pots').delete().eq('id', id);
   if (error) throw error;
 }
 

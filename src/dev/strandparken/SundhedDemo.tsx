@@ -5,6 +5,8 @@ import type { Completion, Habit } from '../../components/strandparken/lib/habits
 import type { DayView } from '../../components/strandparken/lib/health/model';
 import { gramsOf, sumItems, titleFor, type Food, type Item, type Meal } from '../../components/strandparken/lib/food/model';
 import { loadFoods, lookUpBarcode, type MealDraft } from '../../components/strandparken/lib/food/repo';
+import type { Recipe } from '../../components/strandparken/lib/recipes/model';
+import { RecipeNutrition } from '../../components/strandparken/recipes/RecipeNutrition';
 import { BudgetCard } from '../../components/strandparken/sundhed/BudgetCard';
 import { GoalForm } from '../../components/strandparken/sundhed/GoalForm';
 import { UgeContent } from '../../components/strandparken/sundhed/UgePanel';
@@ -45,7 +47,20 @@ const FOODS = [
 const draft = (id: string, date: string, time: string, type: Meal['type'], items: Item[]): MealDraft => ({
   id, date, time, type, source: 'search', title: titleFor(items), confidence: 'high', recipeId: null, totalG: gramsOf(items), items, portions: [{ person: 'jonas', portionG: gramsOf(items) }],
 });
-const meal = (m: MealDraft): Meal => ({ ...m, portions: [{ person: 'jonas', portionG: m.totalG, ...sumItems(m.items) }] });
+const meal = (m: MealDraft): Meal => {
+  const n = sumItems(m.items);
+  return { ...m, portions: m.portions.map((p) => { const k = p.portionG / m.totalG; return { ...p, kcal: n.kcal * k, protein: n.protein * k, carbs: n.carbs * k, fat: n.fat * k }; }) };
+};
+
+const line = (position: number, amount: number | null, unit: string | null, name: string) =>
+  ({ id: `i${position}`, position, amount, unit, name, note: null, scales: true, food_ref: null, food_g: null }) as unknown as Recipe['ingredients'][number];
+const RECIPE = {
+  id: 'r', title: 'Spaghetti bolognese', base_servings: 4, archived_at: null,
+  ingredients: [
+    line(0, 500, 'g', 'hakket oksekød'), line(1, 2, null, 'løg'), line(2, 3, 'fed', 'hvidløg'), line(3, 2, null, 'gulerødder'), line(4, 2, 'dåser', 'hakkede tomater'), line(5, 2, 'spsk', 'olivenolie'),
+    line(6, 400, 'g', 'spaghetti'), line(7, 100, 'g', 'parmesan'), line(8, 200, 'g', 'brød'), line(9, 1, null, 'hemmelig sauce'), line(10, null, null, 'salt og friskkværnet peber'),
+  ],
+} as unknown as Recipe;
 
 const event = (date: string, title: string) => ({ sourceId: 's', title, start: date, end: addDays(date, 1), allDay: true, color: 'cal-4', shared: false, mine: true, stale: false });
 const demoHabit = (id: string, title: string, tracking: Habit['tracking']): Habit => ({
@@ -57,6 +72,7 @@ function UgeDemo({ others }: { others: boolean }) {
   const { path } = useRoute();
   const { profile, goal } = readForm({ ...emptyForm, birthYear: '1990', height: '170', weight: '75', target: '70' }, null, TODAY);
   const big = (d: string, g: number) => meal(draft(d, d, '18:40', 'dinner', [{ ...FOODS[4], g }, { ...FOODS[5], g }]));
+  const q = new URLSearchParams(window.location.search);
   const [data, setData] = useState<UgeData>({
     plan: { profile, goal, saved: true }, shares: others ? true : null,
     weights: [{ date: '2026-12-15', kg: 75.4 }, { date: '2026-12-22', kg: 75 }, { date: TODAY, kg: 74.9 }],
@@ -75,6 +91,13 @@ function UgeDemo({ others }: { others: boolean }) {
       removeFavorite: (f) => change((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) })),
       remove: (m) => void change((d) => ({ meals: d.meals.filter((x) => x.id !== m.id) })),
       reserve: (r) => change((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] })),
+      partner: () => Promise.resolve({
+        person: 'camilla', shares: !new URLSearchParams(window.location.search).has('alene'),
+        week: { profile: { ...profile, sex: 'female', heightCm: 168 }, goal: { ...goal, startKg: 66, targetKg: 62 }, weightKg: 66, person: 'camilla', active: {}, reserved: {}, meals: [{ ...meal(draft('c', TODAY, '12:00', 'lunch', [{ ...FOODS[5], g: 700 }])), portions: [{ person: 'camilla', portionG: 700, kcal: 910, protein: 17, carbs: 196, fat: 2 }] }] },
+      }),
+      pots: () => Promise.resolve([{ id: 'p', name: 'Stor gryde', grams: 1220 }]),
+      addPot: (pot) => Promise.resolve({ id: pot.name, ...pot }),
+      removePot: () => Promise.resolve(true),
       share: (shares) => change(() => ({ shares })),
     };
   }, []);
@@ -87,14 +110,15 @@ function UgeDemo({ others }: { others: boolean }) {
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
       <h1 className="sp-title-page">Sundhed</h1>
       <SegmentedControl aria-label="Visning" options={['Ugen', 'Overblik', 'Vaner', 'Mål'].map((l) => ({ value: l, label: l }))} value="Ugen" />
-      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost')]} dinners={{ [TODAY]: 'Andesteg med brune kartofler' }} />
+      <UgeContent today={TODAY} me={others ? 'camilla' : 'jonas'} person="jonas" day={sundhedDay(path)} uge={uge} habits={habits} events={[event('2026-12-26', 'Julefrokost')]} dinners={{ [TODAY]: { title: RECIPE.title, recipe: RECIPE, servings: 4 } }} recipes={[RECIPE]} />
+      {q.has('opskrift') && <RecipeNutrition recipe={RECIPE} onLink={async () => true} />}
     </main>
   );
 }
 
 /**
  * Sundhed › Overblik with made-up numbers, only in `astro dev`. `?kilde=oura` shows the Oura shape, `?dage=3` a person who has
- * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?uge` Ugen, `?andre` the other person's page with only the base metrics shared.
+ * just connected, `?dagur` a watch worn only by day until last night, `?begge` the two side by side, `?maal` the cards of Mål, `?uge` Ugen (`&alene` the other does not share, `&opskrift` a recipe's nutrition), `?andre` the other person's page with only the base metrics shared.
  */
 export default function SundhedDemo() {
   const q = new URLSearchParams(window.location.search);

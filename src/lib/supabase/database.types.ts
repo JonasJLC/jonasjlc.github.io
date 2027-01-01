@@ -203,6 +203,12 @@ export type Database = {
         Update: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id?: string; person?: string; name?: string; items?: Json };
         Relationships: Rel[];
       };
+      sp_pots: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; id: string; household_id: string; name: string; grams: number };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id: string; name: string; grams: number };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; id?: string; household_id?: string; name?: string; grams?: number };
+        Relationships: Rel[];
+      };
       sp_health_profiles: {
         Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal: number | null; ceiling_pct: number; active_pct: number };
         Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal?: number | null; ceiling_pct?: number; active_pct?: number };
@@ -242,17 +248,17 @@ export type Database = {
       sp_recipe_ingredients: {
         Row: {
           amount: number | null; canonical_name: string | null; created_at: string; created_by: string | null;
-          food_ref: string | null; grocery_category_id: string | null; household_id: string; id: string; name: string;
+          food_g: number | null; food_ref: string | null; grocery_category_id: string | null; household_id: string; id: string; name: string;
           note: string | null; position: number; recipe_id: string; scales: boolean; unit: string | null; updated_at: string;
         };
         Insert: {
           amount?: number | null; canonical_name?: string | null; created_at?: string; created_by?: string | null;
-          food_ref?: string | null; grocery_category_id?: string | null; household_id: string; id?: string; name: string;
+          food_g?: number | null; food_ref?: string | null; grocery_category_id?: string | null; household_id: string; id?: string; name: string;
           note?: string | null; position?: number; recipe_id: string; scales?: boolean; unit?: string | null; updated_at?: string;
         };
         Update: {
           amount?: number | null; canonical_name?: string | null; created_at?: string; created_by?: string | null;
-          food_ref?: string | null; grocery_category_id?: string | null; household_id?: string; id?: string; name?: string;
+          food_g?: number | null; food_ref?: string | null; grocery_category_id?: string | null; household_id?: string; id?: string; name?: string;
           note?: string | null; position?: number; recipe_id?: string; scales?: boolean; unit?: string | null; updated_at?: string;
         };
         Relationships: Rel[];

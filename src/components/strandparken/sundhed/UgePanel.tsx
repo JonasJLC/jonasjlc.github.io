@@ -3,19 +3,22 @@ import { targetsFor } from '../lib/budget/model';
 import { useCalendar } from '../lib/calendar/use-calendar';
 import type { CalEvent } from '../lib/calendar/model';
 import { dayTotals, weekFor, type Meal } from '../lib/food/model';
+import { isShared } from '../lib/food/recipe';
 import type { Habit } from '../lib/habits/model';
 import { dayCounts } from '../lib/habits/model';
 import type { useHabits } from '../lib/habits/use-habits';
 import { useIdeas } from '../lib/ideas/use-ideas';
 import { addDays, mondayOf, todayIso, type IsoDate } from '../lib/madplan/dates';
-import { dishOf, entryOn } from '../lib/madplan/model';
+import { defaultServings, dishOf, entryOn } from '../lib/madplan/model';
 import { usePlan } from '../lib/madplan/use-plan';
 import { keyFromPerson, people, type Person } from '../lib/people';
+import type { Recipe } from '../lib/recipes/model';
 import { useRecipes } from '../lib/recipes/use-recipes';
 import { habitPercent, suggestReservations, timeline, weightChange } from '../lib/uge/model';
 import { DAYS_BACK, useUge, weekData, type Uge } from '../lib/uge/use-uge';
 import { SegmentedControl } from '../ui/segmented-control';
 import { DagView, type DayHabit } from './DagView';
+import { DinnerSheet, type Dinner } from './DinnerSheet';
 import { LogSheet } from './LogSheet';
 import { UgeView } from './UgeView';
 
@@ -36,30 +39,39 @@ export function UgePanel({ householdId, me, person, onPerson, day, habits }: Pro
   const { state: plan } = usePlan(householdId, mondayOf(today), addDays(mondayOf(today), 6));
   const { state: recipes } = useRecipes();
   const { ideas } = useIdeas();
-  const dinners = useMemo(() => {
+  const list = useMemo(() => (recipes.status === 'ready' ? recipes.recipes.filter((r) => !r.archived_at) : []), [recipes]);
+  const dinners = useMemo<Planned>(() => {
     if (plan.status !== 'ready') return {};
-    return Object.fromEntries(plan.entries.map((e) => [e.date, dishOf(entryOn(plan.entries, e.date)!, recipes.status === 'ready' ? recipes.recipes : [], ideas).title]));
+    const all = recipes.status === 'ready' ? recipes.recipes : [];
+    return Object.fromEntries(plan.entries.map((e) => {
+      const { title, recipe } = dishOf(entryOn(plan.entries, e.date)!, all, ideas);
+      return [e.date, { title, recipe, servings: e.servings }];
+    }));
   }, [plan, recipes, ideas]);
 
   if (!householdId) return <p className="sp-body text-sp-muted">Log ind for at se din uge.</p>;
   return (
     <div className="flex flex-col gap-sp-gap">
       <SegmentedControl aria-label="Person" options={(['camilla', 'jonas'] as const).map((p) => ({ value: p, label: people[p].name }))} value={person} onValueChange={(v) => onPerson(v === 'camilla' ? 'camilla' : 'jonas')} />
-      <UgeContent key={person} today={today} me={me} person={person} day={day} uge={uge} habits={habits} events={calendar.state.status === 'ready' ? calendar.state.result.events : []} dinners={dinners} />
+      <UgeContent key={person} today={today} me={me} person={person} day={day} uge={uge} habits={habits} events={calendar.state.status === 'ready' ? calendar.state.result.events : []} dinners={dinners} recipes={list} />
     </div>
   );
 }
 
+/** Madplan's dinners by date. */
+type Planned = Readonly<Record<IsoDate, { title: string; recipe: Recipe | null; servings: number | null } | undefined>>;
+
 type ContentProps = {
   today: IsoDate; me: Person; person: Person; day: IsoDate | null; uge: Uge;
-  habits: Pick<ReturnType<typeof useHabits>, 'state' | 'setDone'>; events: readonly CalEvent[]; dinners: Readonly<Record<IsoDate, string | undefined>>;
+  habits: Pick<ReturnType<typeof useHabits>, 'state' | 'setDone'>; events: readonly CalEvent[]; dinners: Planned; recipes: readonly Recipe[];
 };
 
 /** The panel without loading, so the demo can show it with made-up numbers. */
-export function UgeContent({ today, me, person, day, uge: { status, data, health, hiddenActive, actions }, habits, events, dinners }: ContentProps) {
+export function UgeContent({ today, me, person, day, uge: { status, data, health, hiddenActive, actions }, habits, events, dinners, recipes }: ContentProps) {
   const isOwner = person === me;
   const [monday, setMonday] = useState(mondayOf(today));
   const [sheet, setSheet] = useState<{ date: IsoDate; meal: Meal | null; now: string } | null>(null);
+  const [dinner, setDinner] = useState<Dinner | null>(null);
 
   if (status === 'error') return <p role="alert" className="sp-body text-sp-danger">Ugen kunne ikke hentes. Genindlæs siden og prøv igen.</p>;
   if (status === 'loading') return <div aria-busy="true" aria-label="Henter ugen" className="h-60 rounded-sp-card bg-sp-surface" />;
@@ -72,6 +84,11 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
   const firstMonday = addDays(mondayOf(addDays(firstDate, 6)), 0); // the first week that is loaded from its Monday
   const week = weekData(data, health, person, today);
   const log = (date: IsoDate) => setSheet({ date, meal: null, now: clock() });
+  const cook = (recipe: Recipe, date: IsoDate, type: Meal['type'], time: string) =>
+    setDinner({ date, type, time, recipe, servings: (dinners[date]?.recipe?.id === recipe.id ? dinners[date]?.servings : null) ?? defaultServings, meal: null });
+  const openMeal = (date: IsoDate, meal: Meal) => (isShared(meal) ? setDinner({ date, type: meal.type, time: meal.time, meal }) : setSheet({ date, meal, now: meal.time }));
+  const titles = Object.fromEntries(Object.entries(dinners).map(([d, p]) => [d, p?.title]));
+  const planned = (date: IsoDate) => dinners[date]?.recipe ?? null;
   const key = keyFromPerson(person);
   const all = habits.state.status === 'ready' ? habits.state : { habits: [] as Habit[], completions: [] };
 
@@ -88,8 +105,9 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
       <DagView
         date={date} today={today} firstDate={firstDate} person={person} isOwner={isOwner} eaten={dayTotals(data.meals, person, date)}
         budget={budget} protein={week && targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
-        entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: dinners[date] ?? null })} habits={chips}
-        reservation={data.reservations.find((r) => r.date === date) ?? null} onReserve={actions.reserve} onLog={() => log(date)} onMeal={(meal) => setSheet({ date, meal, now: meal.time })}
+        entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: titles[date] ?? null })} habits={chips}
+        reservation={data.reservations.find((r) => r.date === date) ?? null} onReserve={actions.reserve} onLog={() => log(date)} onMeal={(meal) => openMeal(date, meal)}
+        onDinner={isOwner && date === today && planned(date) ? () => cook(planned(date)!, date, 'dinner', clock()) : null}
       />
     );
   };
@@ -103,12 +121,14 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
         <UgeView
           today={today} person={person} isOwner={isOwner} monday={monday} onMonday={setMonday} firstMonday={firstMonday}
           week={week && weekFor(week, monday, today)} habits={key && habitPercent(all.habits, all.completions, key, monday, until)} weight={weightChange(data.weights, until)}
-          reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, dinners, data.reservations, today) : []}
+          reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, titles, data.reservations, today) : []}
           onReserve={(r) => void actions.reserve(r)} onLog={() => log(today)} askToShare={isOwner && data.shares === null} onShare={(on) => void actions.share(on)} hiddenActive={!isOwner && hiddenActive}
         />
       )}
+      {isOwner && <DinnerSheet dinner={dinner} today={today} me={me} week={week} actions={actions} onClose={() => setDinner(null)} />}
       {isOwner && (
-        <LogSheet open={sheet !== null} date={sheet?.date ?? today} now={sheet?.now ?? '12:00'} meal={sheet?.meal ?? null} person={person} meals={data.meals} favorites={data.favorites} actions={actions} onClose={() => setSheet(null)} />
+        <LogSheet open={sheet !== null} date={sheet?.date ?? today} now={sheet?.now ?? '12:00'} meal={sheet?.meal ?? null} person={person} meals={data.meals} favorites={data.favorites} actions={actions} onClose={() => setSheet(null)}
+          recipes={sheet && planned(sheet.date) ? [planned(sheet.date)!, ...recipes.filter((r) => r.id !== planned(sheet.date)!.id)] : recipes} onRecipe={(r, type, time) => { setSheet(null); cook(r, sheet!.date, type, time); }} />
       )}
     </>
   );

@@ -3,9 +3,10 @@ import { notify } from '../../ui/toast';
 import { currentWeight, validate, type Weight } from '../budget/model';
 import { loadPlan, loadWeights, type Plan } from '../budget/repo';
 import { type Favorite, type Food, type Item, type Meal, type WeekData } from '../food/model';
-import { deleteFavorite, deleteMeal, loadFavorites, loadFoods, loadMeals, lookUpBarcode, saveFavorite, saveMeal, type MealDraft } from '../food/repo';
-import { setSharing } from '../health/repo';
-import type { DayView } from '../health/model';
+import { deleteFavorite, deleteMeal, deletePot, loadFavorites, loadFoods, loadMeals, loadPots, lookUpBarcode, saveFavorite, saveMeal, savePot, type MealDraft } from '../food/repo';
+import type { Pot } from '../food/recipe';
+import { loadHealth, setSharing } from '../health/repo';
+import { toHealthView, type DayView } from '../health/model';
 import { useHealth } from '../health/use-health';
 import { addDays, mondayOf, type IsoDate } from '../madplan/dates';
 import type { Person } from '../people';
@@ -26,7 +27,17 @@ export type LogActions = {
   removeFavorite: (favorite: Favorite) => Promise<boolean>;
   remove: (meal: Meal) => void;
 };
-export type UgeActions = LogActions & { reserve: (r: Reservation) => Promise<boolean>; share: (on: boolean) => Promise<boolean> };
+/** The other person's week; `week` is null when they do not share or have no goal. */
+export type Partner = { person: Person; shares: boolean; week: WeekData | null };
+/** What the dinner sheet needs besides. */
+export type DinnerActions = LogActions & {
+  partner: () => Promise<Partner>;
+  pots: () => Promise<Pot[]>;
+  /** Null after telling the person that it failed. */
+  addPot: (pot: Omit<Pot, 'id'>) => Promise<Pot | null>;
+  removePot: (pot: Pot) => Promise<boolean>;
+};
+export type UgeActions = DinnerActions & { reserve: (r: Reservation) => Promise<boolean>; share: (on: boolean) => Promise<boolean> };
 
 export type UgeData = {
   plan: Plan | null; weights: Weight[]; meals: Meal[]; favorites: Favorite[]; reservations: Reservation[];
@@ -91,6 +102,22 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
         patch((d) => ({ meals: d.meals.filter((m) => m.id !== meal.id) }));
         notify('Måltidet er slettet.', { onUndo: () => void attempt(async () => { await saveMeal(meal); await reloadMeals(); }) });
       }),
+      partner: async () => {
+        const other: Person = me === 'jonas' ? 'camilla' : 'jonas';
+        if ((await loadPlanSharing())(other) !== true) return { person: other, shares: false, week: null };
+        const [plan, weights, meals, reservations, rows] = await Promise.all([
+          loadPlan(other, today), loadWeights(other, today), loadMeals(from, today), loadReservations(other, from, addDays(mondayOf(today), 6)),
+          loadHealth(other, from, today),
+        ]);
+        return { person: other, shares: true, week: weekData({ plan, weights, meals, reservations }, toHealthView(rows).days, other, today) };
+      },
+      pots: loadPots,
+      addPot: async (pot) => {
+        let saved: Pot | null = null;
+        await attempt(async () => { saved = await savePot(householdId!, pot); });
+        return saved;
+      },
+      removePot: (pot) => attempt(() => deletePot(pot.id), 'Gryden er slettet.'),
       reserve: (r) => attempt(async () => {
         await saveReservation(householdId!, me, r);
         patch((d) => ({ reservations: [...d.reservations.filter((x) => x.date !== r.date), r] }));
@@ -106,7 +133,7 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
 }
 
 /** What the budget is worked out from, or null without a saved, valid goal. */
-export function weekData(d: UgeData, health: readonly DayView[], person: Person, today: IsoDate): WeekData | null {
+export function weekData(d: Pick<UgeData, 'plan' | 'weights' | 'meals' | 'reservations'>, health: readonly DayView[], person: Person, today: IsoDate): WeekData | null {
   if (!d.plan?.saved || !validate(d.plan.profile, d.plan.goal, today).ok) return null;
   return {
     profile: d.plan.profile, goal: d.plan.goal, weightKg: currentWeight(d.weights, d.plan.goal, today), meals: d.meals, person,

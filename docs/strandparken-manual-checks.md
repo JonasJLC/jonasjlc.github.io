@@ -11,7 +11,7 @@ Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan
 ## Sundhed: Ugen and a day's details (1 Jan 2027, ADR-13)
 
 - [x] `20270101134835_strandparken_reservations` applied to production (1 Jan), and its 10 policy checks passed there (rolled back).
-- [ ] `calendar` and `widget-today` deployed (both read seven days of calendar now). Hjem still shows only today and tomorrow.
+- [x] `calendar` and `widget-today` deployed (both read seven days of calendar now). Hjem still shows only today and tomorrow.
 - [ ] Sundhed opens on Ugen. Tap a day, go to the next day, and press Back: the week is shown again.
 - [ ] A calendar event this week called "Middag hos …" gives a suggestion. "Sæt af" makes that day's bar higher and the others lower.
 - [ ] Both say yes to sharing. Each can open the other's Ugen and a day, and cannot change anything there.
@@ -280,3 +280,14 @@ Do these on both iPhones, in the installed app. Recording in home-screen apps ha
 - [ ] `Begge`: both people's rings show what each shares and nothing else. When one shares nothing, a single line says so.
 - [ ] Camilla logs the first day of a cycle: from then on a signal's sheet says that it is compared with the same half. Jonas sees no such text unless Camilla shares the cycle.
 - [ ] VoiceOver reads each ring as "Restitution: 72, høj. Se detaljer", and swiping up or down on a chart steps through the days.
+
+## Opskrifter og fælles aftensmad (ADR-14)
+
+- [ ] Migration `strandparken_shared_dinner` applied.
+- [ ] A recipe shows "Ca. … kcal pr. person". Tap it, pick a food for an ingredient that is missing: the number changes, and another recipe with the same ingredient has it too.
+- [ ] Edit the recipe and rename that ingredient: the chosen food is gone. Change only the amount: the food stays.
+- [ ] Sundhed › Ugen › today: the dashed Madplan dinner says "Vej og log". Save a pot, weigh, and log for both. The dinner shows on both phones with each person's own portion.
+- [ ] The pot is there on the other phone. Delete it again.
+- [ ] Change a portion afterwards, and delete the dinner: it is gone on both phones, and "Fortryd" brings both portions back.
+- [ ] Before the other person has said yes to sharing, the sheet logs only your own portion and says why.
+- [ ] "Log måltid" › "Fra opskrift" finds a recipe and opens the same sheet for the chosen day.
