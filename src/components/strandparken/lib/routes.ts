@@ -85,8 +85,8 @@ export const madplanDayHref = (date: IsoDate) => `#madplan/${date}/dag`;
 /** The date whose sheet the Madplan sub-path asks to open (`['2026-11-19', 'dag']` gives `2026-11-19`), or null. */
 export const madplanDay = (path: readonly string[]): IsoDate | null => (path[1] === 'dag' && isIsoDate(path[0] ?? '') ? path[0] : null);
 
-/** The panels of Sundhed, in segmented-control order. Idea 15 adds "vaner" to the control; the route already exists. */
-export const sundhedTabs = ['data', 'vaner', 'maal'] as const;
+/** The panels of Sundhed, in segmented-control order. */
+export const sundhedTabs = ['data', 'mad', 'vaner', 'maal'] as const;
 export type SundhedTab = (typeof sundhedTabs)[number];
 
 /** Whose numbers Sundhed shows: one person, or the two side by side. */
@@ -94,7 +94,7 @@ export type SundhedWho = Person | 'begge';
 
 /** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Data. */
 export function parseSundhedPath(path: readonly string[]): { tab: SundhedTab; person: SundhedWho | null } {
-  const tab: SundhedTab = path[0] === 'vaner' ? 'vaner' : path[0] === 'maal' ? 'maal' : 'data';
+  const tab: SundhedTab = sundhedTabs.find((t) => t === path[0]) ?? 'data';
   const person = tab === 'data' && (path[1] === 'camilla' || path[1] === 'jonas' || path[1] === 'begge') ? path[1] : null;
   return { tab, person };
 }

@@ -567,6 +567,91 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 set local role authenticated;
 insert into r select 'budget: weigh-ins are private again at once', '0', count(*)::text from public.sp_weights;
 
+-- Sundhed food log (ADR-12): Jonas (U1) logs his own; Camilla (U4) reads and is logged for only when it is shared.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('food: own meal', 'ok',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd01","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+insert into r select 'food: the portion is worked out from the ingredients', '120.0/22.0', kcal || '/' || protein from public.sp_meal_portions where person = 'b';
+select pg_temp.try('food: change the own meal', 'ok',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd01","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":400,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2},{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":100}]'::jsonb)$$);
+insert into r select 'food: a changed meal is the same meal with new numbers', '1/60.0', count(*) || '/' || max(kcal) from public.sp_meal_portions;
+select pg_temp.try('food: a portion for someone who does not share', '42501',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"a","portion_g":100},{"person":"b","portion_g":100}]'::jsonb)$$);
+select pg_temp.try('food: a portion bigger than the meal', '22023',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":300}]'::jsonb)$$);
+select pg_temp.try('food: no portions', '22023',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[]'::jsonb)$$);
+select pg_temp.try('food: an unknown person', '42501',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"x","portion_g":100}]'::jsonb)$$);
+select pg_temp.try('food: an ingredient without a name', '22023',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"g":1,"kcal":1,"protein":0,"carbs":0,"fat":0}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+select pg_temp.try('food: grams that are not a number', '22023',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":"NaN","kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+select pg_temp.try('food: no ingredients', '23514',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd02","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+select pg_temp.try('food: a meal cannot be written around the function', '42501',
+  $$insert into public.sp_meals (household_id, date, time, type, source, title, confidence, total_g, items) values ('00000000-0000-0000-0000-0000000000a1', current_date, '08:00', 'lunch', 'search', 'x', 'high', 1, '[{}]')$$);
+select pg_temp.try('food: a portion cannot be changed around the function', '42501',
+  $$update public.sp_meal_portions set kcal = 1$$);
+select pg_temp.try('food: own favourite', 'ok',
+  $$insert into public.sp_food_favorites (household_id, person, name, items) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'Skyr', '[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]')$$);
+select pg_temp.try('food: no favourite for the other person', '42501',
+  $$insert into public.sp_food_favorites (household_id, person, name, items) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'Skyr', '[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]')$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'food: a meal is private at first', '0', count(*)::text from public.sp_meals;
+insert into r select 'food: a portion is private at first', '0', count(*)::text from public.sp_meal_portions;
+insert into r select 'food: favourites are private', '0', count(*)::text from public.sp_food_favorites;
+select pg_temp.try('food: the meal of the other person cannot be taken over', '42501',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd01","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"a","portion_g":100}]'::jsonb)$$);
+select pg_temp.try('food: Camilla shares', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'plan', true) on conflict (household_id, person, metric) do update set shared = true$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('food: a shared dinner goes into both logs', 'ok',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd03","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"a","portion_g":50},{"person":"b","portion_g":150}]'::jsonb)$$);
+insert into r select 'food: both portions are seen', '30.0,90.0', string_agg(kcal::text, ',' order by person) from public.sp_meal_portions where meal_id::text like '%fd03';
+select pg_temp.try('food: a changed ingredient', 'ok',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd03","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2},{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":150}]'::jsonb)$$);
+insert into r select 'food: counts for both, also the one not sent', '60.0,180.0', string_agg(kcal::text, ',' order by person) from public.sp_meal_portions where meal_id::text like '%fd03';
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'food: the shared meal is seen, only her own portion', '1/a', (select count(*) from public.sp_meals) || '/' || string_agg(person, ',') from public.sp_meal_portions;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('food: Jonas shares', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'plan', true) on conflict (household_id, person, metric) do update set shared = true$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'food: a shared log is readable', '2', count(*)::text from public.sp_meals;
+insert into r select 'food: favourites stay private', '0', count(*)::text from public.sp_food_favorites;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'food: another household sees no meals', '0', count(*)::text from public.sp_meals;
+insert into r select 'food: another household sees no portions', '0', count(*)::text from public.sp_meal_portions;
+select pg_temp.try('food: another household cannot change the meal', '42501',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd01","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b3","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('food: a member of nothing cannot log', '42501',
+  $$select public.sp_save_meal('{"id":"00000000-0000-0000-0000-00000000fd04","date":"2027-01-04","time":"08:00","type":"breakfast","source":"search","title":"Skyr","confidence":"high","total_g":200,"items":[{"ref":"frida:1","name":"Skyr","g":200,"kcal":60,"protein":11,"carbs":4,"fat":0.2}]}'::jsonb, '[{"person":"b","portion_g":200}]'::jsonb)$$);
+
 -- Another household (U2)
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
@@ -611,6 +696,8 @@ select pg_temp.try('anon cannot read recipes', '42501', $$select * from public.s
 select pg_temp.try('anon cannot read the shopping list', '42501', $$select * from public.sp_shopping_items$$);
 select pg_temp.try('anon cannot read the to-dos', '42501', $$select * from public.sp_todos$$);
 select pg_temp.try('anon cannot read weigh-ins', '42501', $$select * from public.sp_weights$$);
+select pg_temp.try('anon cannot read meals', '42501', $$select * from public.sp_meals$$);
+select pg_temp.try('anon cannot log a meal', '42501', $$select public.sp_save_meal('{}', '[]')$$);
 select pg_temp.try('anon cannot read habits','42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);
