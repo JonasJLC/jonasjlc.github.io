@@ -11,6 +11,8 @@ import { titleKey } from '../../components/strandparken/lib/training/model';
 import { BudgetCard } from '../../components/strandparken/sundhed/BudgetCard';
 import { GoalForm } from '../../components/strandparken/sundhed/GoalForm';
 import { UgeContent } from '../../components/strandparken/sundhed/UgePanel';
+import { PauseCard } from '../../components/strandparken/sundhed/PauseCard';
+import type { Pause } from '../../components/strandparken/lib/pause/model';
 import { WeightCard } from '../../components/strandparken/sundhed/WeightCard';
 import type { Uge, UgeActions, UgeData } from '../../components/strandparken/lib/uge/use-uge';
 import { sundhedDay } from '../../components/strandparken/lib/routes';
@@ -28,6 +30,7 @@ const TODAY = '2026-12-24';
 function MaalDemo() {
   const [form, setForm] = useState<PlanForm>({ ...emptyForm, birthYear: '1990', height: '170', weight: '75', target: '70' });
   const { profile, goal } = readForm(form, null, TODAY);
+  const [pauses, setPauses] = useState<Pause[]>([]);
   const check = validate(profile, goal, TODAY);
   return (
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
@@ -35,6 +38,7 @@ function MaalDemo() {
       {check.ok && <BudgetCard targets={targetsFor(profile, goal, goal.startKg, TODAY)} />}
       <WeightCard weights={[{ date: '2026-12-22', kg: 75.2 }, { date: TODAY, kg: 74.8 }]} current={75} today={TODAY} busy={false} onSave={async () => true} />
       <GoalForm form={form} onChange={setForm} askWeight error={!check.ok && isFilled(form) ? check.error : null} canSave={check.ok} saving={false} onSave={() => undefined} />
+      <PauseCard pauses={pauses} today={TODAY} onSave={async (p) => { setPauses((all) => [...all.filter((x) => x.id !== p.id), p]); return true; }} onDelete={async (p) => { setPauses((all) => all.filter((x) => x.id !== p.id)); return true; }} />
     </main>
   );
 }
@@ -81,6 +85,8 @@ function UgeDemo({ others }: { others: boolean }) {
       meal({ ...draft('2', TODAY, '07:45', 'breakfast', [{ ...FOODS[0], g: 250 }, { ...FOODS[1], g: 80 }]) }), meal({ ...draft('3', TODAY, '12:15', 'lunch', [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }]), confidence: 'medium' })],
     favorites: [{ id: 'f', name: 'Kylling og ris', items: [{ ...FOODS[4], g: 180 }, { ...FOODS[5], g: 200 }] }],
     reservations: [], manual: [], titles: {},
+    // `&pause=2026-12-23,2026-12-27` holds a pause.
+    pauses: (q.get('pause') ?? '').split(';').filter(Boolean).map((p, i) => ({ id: String(i), from: p.split(',')[0], to: p.split(',')[1], reason: 'holiday' as const })),
   });
   const [ticks, setTicks] = useState<Completion[]>(['2026-12-21', '2026-12-22', TODAY].map((date) => ({ habitId: 'k', date, completedBy: 'b', source: 'manual' })));
   const actions = useMemo<UgeActions>(() => {

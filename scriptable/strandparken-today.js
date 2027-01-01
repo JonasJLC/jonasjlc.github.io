@@ -341,7 +341,7 @@ const layouts = {
 // ---- The health widget ------------------------------------------------------------------------------------------------
 
 const whole = (n) => Math.round(n).toLocaleString('da-DK');
-const leftText = (h) => (h.left === null ? ['–', 'Sæt et mål i appen'] : h.left < 0 ? [whole(-h.left), 'kcal over i dag'] : [whole(h.left), 'kcal tilbage i dag']);
+const leftText = (h) => (h.paused ? ['Pause', 'Intet budget i dag'] : h.left === null ? ['–', 'Sæt et mål i appen'] : h.left < 0 ? [whole(-h.left), 'kcal over i dag'] : [whole(h.left), 'kcal tilbage i dag']);
 const stepText = (h) => (h.steps === null ? 'Ingen skridt endnu' : h.stepGoal ? `${whole(h.steps)} / ${whole(h.stepGoal)} skridt` : `${whole(h.steps)} skridt`);
 const nextText = (h) => (h.next ? h.next.text : 'Alt er klaret');
 const page = (h) => APP + (h.next ? h.next.page : '#sundhed/uge');

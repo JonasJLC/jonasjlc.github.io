@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Message } from '../lib/coach/model';
 import type { DayBudget, WeekPlan } from '../lib/budget/model';
 import { addDays, isoWeek, mondayOf, weekdayLong, type IsoDate } from '../lib/madplan/dates';
+import { pauseEnd, pauseLabel, type Pause } from '../lib/pause/model';
 import { people, type Person } from '../lib/people';
 import { sundhedDagHref } from '../lib/routes';
 import type { TrainingType } from '../lib/budget/model';
@@ -31,6 +32,8 @@ type Props = {
   /** The other person's watch numbers are not shared, so the week can look a little smaller than on their own phone. */
   hiddenActive: boolean;
   training: TrainingWeek;
+  /** The pause today is in. */
+  pause: Pause | null;
   /** What the coach says now; null when there is nothing to say. */
   coach: Message | null;
   /** A calendar title that sounds like training and has not been answered for. */
@@ -38,13 +41,15 @@ type Props = {
 };
 
 /** Sundhed › Ugen: what is left of the week, its seven days, and what can be planned for (concept A). */
-export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive, training, ask, onAnswer, coach }: Props) {
+export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday, week, habits, weight, reservations, suggestions, onReserve, onLog, askToShare, onShare, hiddenActive, training, ask, onAnswer, coach, pause }: Props) {
   const current = monday === mondayOf(today);
   const other = people[person === 'jonas' ? 'camilla' : 'jonas'].name;
   const planned = reservations.filter((r) => r.kcal > 0 && r.date >= monday && r.date <= addDays(monday, 6)).sort((a, b) => a.date.localeCompare(b.date));
   const suggestion = suggestions[0];
-  const eaten = week?.days.reduce((s, d) => s + (d.eaten ?? 0), 0) ?? 0;
-  const missing = week?.days.filter((d) => d.status === 'past' && d.eaten === null).length ?? 0;
+  const eaten = week?.days.reduce((s, d) => s + (d.paused ? 0 : d.eaten ?? 0), 0) ?? 0;
+  const allPaused = week?.days.every((d) => d.paused) ?? false;
+  const somePaused = week?.days.some((d) => d.paused) ?? false;
+  const missing = week?.days.filter((d) => d.status === 'past' && d.eaten === null && !d.paused).length ?? 0;
   return (
     <div className="flex flex-col gap-sp-gap">
       <div className="flex items-center justify-between gap-2">
@@ -56,13 +61,19 @@ export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday,
       <Card className="flex flex-col gap-4">
         {week ? (
           <>
-            <p>
+            {current && pause ? (
+              <p className="flex flex-col gap-1">
+                <span className="sp-title-page">{pauseLabel(pause.reason)}</span>
+                <span className="sp-body text-sp-muted">Pause til og med {pauseEnd(pause)}. Intet budget så længe.</span>
+              </p>
+            ) : allPaused ? <p className="sp-title-page">Pause</p> : <p>
               <span className="sp-stat-lg sp-figures">{whole(current ? Math.abs(week.left) : eaten)}</span>{' '}
               <span className="sp-body text-sp-muted">kcal {!current ? 'spist af' : week.left < 0 ? 'over' : 'tilbage af'} {whole(week.total)}</span>
-            </p>
+            </p>}
             <Bars week={week} person={person} />
             {missing > 0 && <p className="sp-caption text-sp-muted">{missing === 1 ? '1 dag' : `${missing} dage`} uden log{current ? ' tæller som en normal dag' : ''}.</p>}
             {week.credit > 0 && <p className="sp-caption text-sp-muted">{whole(week.credit)} kcal er lagt til for ekstra aktivitet.</p>}
+            {somePaused && !allPaused && !(current && pause) && <p className="sp-caption text-sp-muted">Dage i pause tæller ikke med.</p>}
             {hiddenActive && <p className="sp-caption text-sp-muted">{people[person].name} deler ikke sin træning, så ekstra aktivitet er ikke talt med.</p>}
           </>
         ) : isOwner ? (
@@ -124,6 +135,7 @@ function Tile({ label, empty = 'Ingen endnu', children }: { label: string; empty
 }
 
 const describe = (d: DayBudget) => {
+  if (d.paused) return d.eaten === null ? 'pause' : `pause, spist ${whole(d.eaten)} kcal`;
   const reserved = d.reserved > 0 ? `, heraf ${whole(d.reserved)} sat af` : '';
   if (d.status === 'past') return d.eaten === null ? 'intet logget' : `spist ${whole(d.eaten)} kcal`;
   if (d.status === 'today') return `i dag, spist ${whole(d.eaten ?? 0)} af ${whole(d.budget)} kcal${reserved}`;
@@ -132,7 +144,7 @@ const describe = (d: DayBudget) => {
 
 /** Filled is eaten, dashed is planned. Every day is a link to its details. */
 function Bars({ week, person }: { week: WeekPlan; person: Person }) {
-  const top = Math.max(...week.days.map((d) => Math.max(d.budget, d.eaten ?? 0)));
+  const top = Math.max(1, ...week.days.map((d) => Math.max(d.budget, d.eaten ?? 0)));
   const height = (kcal: number) => ({ height: `${(kcal / top) * 100}%` });
   return (
     <ul aria-label="Ugens dage" className="grid grid-cols-7 gap-1.5">
@@ -140,10 +152,11 @@ function Bars({ week, person }: { week: WeekPlan; person: Person }) {
         <li key={d.date}>
           <a href={sundhedDagHref(d.date, person)} aria-label={`${capital(weekdayLong(d.date))}: ${describe(d)}`} className="flex flex-col items-center gap-1.5">
             <span aria-hidden className="relative block h-36 w-full">
-              {(d.status !== 'past' || d.eaten === null) && (
+              {!d.paused && (d.status !== 'past' || d.eaten === null) && (
                 <span style={height(d.budget)} className={cn('absolute inset-x-0 bottom-0 rounded-t-sp-inset border border-dashed', d.reserved > 0 ? 'border-sp-cal-4 bg-sp-cal-4-tint' : 'border-sp-dash', d.status === 'past' && 'opacity-45')} />
               )}
-              {d.eaten !== null && d.eaten > 0 && <span style={height(d.eaten)} className={cn('absolute inset-x-0 bottom-0 rounded-t-sp-inset', d.status === 'today' ? 'bg-sp-cal-2' : 'bg-sp-primary')} />}
+              {d.eaten !== null && d.eaten > 0 && <span style={height(d.eaten)} className={cn('absolute inset-x-0 bottom-0 rounded-t-sp-inset', d.paused ? 'bg-sp-dash' : d.status === 'today' ? 'bg-sp-cal-2' : 'bg-sp-primary')} />}
+              {d.paused && !d.eaten && <span className="absolute inset-x-0 bottom-0 border-b border-sp-dash" />}
             </span>
             <span aria-hidden className={cn('inline-flex size-7 items-center justify-center rounded-full', d.status === 'today' ? 'sp-caption-strong bg-sp-primary-tint text-sp-primary' : 'sp-caption text-sp-muted')}>{weekdayLong(d.date).charAt(0).toUpperCase()}</span>
           </a>

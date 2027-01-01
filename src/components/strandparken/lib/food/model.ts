@@ -1,5 +1,6 @@
 // Food logging (ADR-12), without network: ingredients, totals, search order and barcode answers. All numbers on a food are
 // per 100 g; an ingredient adds how many grams. The database works the saved totals out again from the same ingredients.
+import { pauseOn, type Pause } from '../pause/model.ts';
 import type { Macros } from '../kalorier/model.ts';
 import { planWeek, expectedActive, type DayInput, type Goal, type Profile, type WeekPlan, targetsFor } from '../budget/model.ts';
 import { weekDays, mondayOf, type IsoDate } from '../madplan/dates.ts';
@@ -48,13 +49,13 @@ export function dayTotals(meals: readonly Meal[], person: Person, date: IsoDate)
 /** Active kcal from the watch, by date. A day without watch data is left out. */
 export type ActiveKcal = Readonly<Record<IsoDate, number | undefined>>;
 
-export type WeekData = { profile: Profile; goal: Goal; weightKg: number; meals: readonly Meal[]; person: Person; active: ActiveKcal; reserved: Readonly<Record<IsoDate, number | undefined>> };
+export type WeekData = { profile: Profile; goal: Goal; weightKg: number; meals: readonly Meal[]; person: Person; active: ActiveKcal; reserved: Readonly<Record<IsoDate, number | undefined>>; pauses?: readonly Pause[] };
 
 /** The week that holds `date`, seen from that date unless another `today` is given, with what was logged, set aside and burned. */
-export function weekFor({ profile: p, goal: g, weightKg, meals, person, active, reserved }: WeekData, date: IsoDate, today: IsoDate = date): WeekPlan {
+export function weekFor({ profile: p, goal: g, weightKg, meals, person, active, reserved, pauses = [] }: WeekData, date: IsoDate, today: IsoDate = date): WeekPlan {
   const t = targetsFor(p, g, weightKg, today);
   const inputs: Record<IsoDate, DayInput> = {};
-  for (const d of weekDays(mondayOf(date))) inputs[d] = { eaten: dayTotals(meals, person, d)?.kcal ?? null, active: active[d] ?? null, reserved: reserved[d] };
+  for (const d of weekDays(mondayOf(date))) inputs[d] = { eaten: dayTotals(meals, person, d)?.kcal ?? null, active: active[d] ?? null, reserved: reserved[d], paused: pauseOn(pauses, d) !== null };
   return planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, weightKg, today) }, inputs, today, mondayOf(date));
 }
 

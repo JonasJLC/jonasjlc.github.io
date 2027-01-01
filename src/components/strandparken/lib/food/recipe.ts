@@ -134,10 +134,11 @@ export const SMALLEST_PART = 0.2;
 
 export type DayLeft = { budget: number; left: number };
 
-/** The day's budget and what is left of it, without the meal that is being changed. A day gone by is seen from that day. */
-export function dayLeft(week: WeekData, date: IsoDate, today: IsoDate, except: string | null = null): DayLeft {
+/** The day's budget and what is left of it, without the meal that is being changed. A day gone by is seen from that day. Null in a pause. */
+export function dayLeft(week: WeekData, date: IsoDate, today: IsoDate, except: string | null = null): DayLeft | null {
   const meals = week.meals.filter((m) => m.id !== except);
-  const budget = weekFor({ ...week, meals }, date, date < today ? date : today).days.find((d) => d.date === date)!.budget;
+  const { budget, paused } = weekFor({ ...week, meals }, date, date < today ? date : today).days.find((d) => d.date === date)!;
+  if (paused) return null;
   return { budget, left: budget - (dayTotals(meals, week.person, date)?.kcal ?? 0) };
 }
 

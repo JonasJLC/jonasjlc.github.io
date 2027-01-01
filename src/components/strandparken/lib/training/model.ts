@@ -89,6 +89,10 @@ export function trainingDay(date: IsoDate, events: readonly CalEvent[], titles: 
 
 export type TrainingWeek = { items: { type: TrainingType; done: number; goal: number }[]; /** Booked from today on and not done. */ booked: (Planned & { date: IsoDate })[] };
 
+/** The week's goals when only some of its days count: 2 times a week is 1 in a week with a pause of four days. */
+export const goalsIn = (goals: TrainingGoals, days: number): TrainingGoals =>
+  (days >= 7 ? goals : { strength: Math.round((goals.strength * days) / 7), cardio: Math.round((goals.cardio * days) / 7), mobility: Math.round((goals.mobility * days) / 7) });
+
 /** The week against its goals. A type without a goal is shown only when it was done. */
 export function trainingWeek(monday: IsoDate, today: IsoDate, goals: TrainingGoals, events: readonly CalEvent[], titles: Titles, watch: Watch, manual: readonly Manual[]): TrainingWeek {
   const days = weekDays(monday).map((date) => ({ date, ...trainingDay(date, events, titles, watch, manual) }));

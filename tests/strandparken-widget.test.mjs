@@ -172,6 +172,7 @@ test('only the widget with the parameter asks for health, and only it shows the 
 
 test('the health widget draws in every size, over budget, without a goal and when it could not be read', async () => {
   for (const screen of [320, 390, 440]) for (const family of ['small', 'medium', 'large']) assert.ok((await sundhed({ family, screen })).texts.some((t) => t.includes('836')), family);
+  assert.ok((await sundhed({ body: summary({ health: { ...health, left: null, paused: true } }) })).texts.includes('Intet budget i dag'));
   assert.ok((await sundhed({ body: summary({ health: { ...health, left: -120 } }) })).texts.includes('kcal over i dag'));
   const empty = await sundhed({ body: summary({ health: { left: null, budget: null, steps: null, stepGoal: null, habits: [], next: null } }) });
   assert.ok(empty.texts.includes('Sæt et mål i appen') && empty.texts.includes('Alt er klaret'));
@@ -192,9 +193,10 @@ test('the widget\'s budget is the app\'s budget', () => {
     const p = { sex: rnd(2) ? 'male' : 'female', birthYear: 1960 + rnd(45), heightCm: 155 + rnd(40), activity: ['sedentary', 'light', 'moderate', 'high'][rnd(4)], minKcal: rnd(3) ? null : 1700, ceilingPct: rnd(40), activePct: rnd(101) };
     const g = { startKg: 60 + rnd(40), targetKg: 60 + rnd(40), paceKg: rnd(6) / 10, startDate: '2027-01-01', training: {}, adjustKcal: rnd(3) ? 0 : 10 * (rnd(81) - 40) };
     const weights = Array.from({ length: rnd(4) }, (_, n) => ({ date: addDays(today, -n * (1 + rnd(5))), kg: 60 + rnd(300) / 10 })).filter((w, n, all) => all.findIndex((x) => x.date === w.date) === n);
-    const inputs = {}; const meals = []; const daily = []; const reserved = [];
+    const inputs = {}; const meals = []; const daily = []; const reserved = []; const pauses = [];
+    if (!rnd(2)) { const from = addDays(monday, rnd(7)); pauses.push({ from_date: from, to_date: addDays(from, rnd(3)) }); }
     for (let d = monday, n = 0; n < 7; n++, d = addDays(d, 1)) {
-      const input = { eaten: null, active: null };
+      const input = { eaten: null, active: null, paused: pauses.some((p) => p.from_date <= d && d <= p.to_date) };
       if (d <= today && rnd(4)) { input.eaten = 400 + rnd(2500); meals.push({ date: d, type: 'lunch', kcal: input.eaten - 100 }, { date: d, type: 'snack', kcal: 100 }); }
       if (d <= today && rnd(3)) { input.active = rnd(1500); daily.push({ date: d, source: 'garmin', steps: 1, detail: { training: { active_kcal: input.active } } }); }
       if (!rnd(4)) { input.reserved = 400; reserved.push({ date: d, kcal: 400 }); }
@@ -205,8 +207,9 @@ test('the widget\'s budget is the app\'s budget', () => {
     const app = planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, kg, today) }, inputs, today, monday);
     const widget = budgetToday({
       profile: { sex: p.sex, birth_year: p.birthYear, height_cm: p.heightCm, activity: p.activity, min_kcal: p.minKcal, ceiling_pct: p.ceilingPct, active_pct: p.activePct },
-      goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg, adjust_kcal: g.adjustKcal }, weights, meals, daily, reserved,
+      goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg, adjust_kcal: g.adjustKcal }, weights, meals, daily, reserved, pauses,
     }, today);
+    if (inputs[today].paused) { assert.deepEqual([widget, app.leftToday], [null, null]); continue; }
     assert.deepEqual([widget.budget, widget.left], [app.days.find((d) => d.date === today).budget, app.leftToday], `case ${i}`);
   }
 });

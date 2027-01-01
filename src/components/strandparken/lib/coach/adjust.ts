@@ -3,6 +3,7 @@
 import { currentWeight, expectedActive, targetsFor, type Weight } from '../budget/model.ts';
 import { dayTotals, type WeekData } from '../food/model.ts';
 import { addDays, mondayOf, type IsoDate } from '../madplan/dates.ts';
+import { justBack, pauseOn } from '../pause/model.ts';
 import { KCAL_PER_KG } from '../kalorier/model.ts';
 
 export const rules = {
@@ -23,22 +24,24 @@ export type Adjustment = { /** Change in kcal a day. */ step: number; /** All ch
 /**
  * Looks at the three weeks before this week's Monday: the mean weight of the last of them against the first, and what was
  * eaten and burned on the 14 days from the middle of one to the middle of the other. Null: nothing to change, or too
- * little to go by.
+ * little to go by. Weigh-ins and meals in a pause are left out (ADR-19), and nothing is changed in one or on the day after.
  */
 export function weeklyAdjustment(w: WeekData, weights: readonly Weight[], today: IsoDate): Adjustment | null {
   const monday = mondayOf(today);
   const before = w.goal.adjustKcal ?? 0;
+  const pauses = w.pauses ?? [];
+  if (pauseOn(pauses, today) || justBack(pauses, today)) return null;
   if (w.goal.adjustedOn && w.goal.adjustedOn > addDays(monday, -rules.restDays)) return null;
 
   const mean = (from: IsoDate) => {
-    const inside = weights.filter((x) => x.date >= from && x.date < addDays(from, 7));
+    const inside = weights.filter((x) => x.date >= from && x.date < addDays(from, 7) && !pauseOn(pauses, x.date));
     return inside.length < rules.minWeighIns ? null : inside.reduce((s, x) => s + x.kg, 0) / inside.length;
   };
   const first = mean(addDays(monday, -21));
   const last = mean(addDays(monday, -7));
   if (first === null || last === null) return null;
 
-  const days = Array.from({ length: 14 }, (_, i) => addDays(monday, i - 18));
+  const days = Array.from({ length: 14 }, (_, i) => addDays(monday, i - 18)).filter((d) => !pauseOn(pauses, d));
   const eaten = days.flatMap((d) => dayTotals(w.meals, w.person, d)?.kcal ?? []);
   if (eaten.length < rules.minLogged) return null;
   const kg = (first + last) / 2;
