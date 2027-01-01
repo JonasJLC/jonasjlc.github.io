@@ -1,27 +1,9 @@
 import { getClient } from '../auth';
-import { keyFromPerson, type Person } from '../people';
 import { addEntry, loadEntries, replaceWithFreeText } from '../madplan/repo';
 import type { Idea } from '../ideas/model';
 import type { Recipe } from '../recipes/model';
-import { dinnerText, kalorierErrorMessage, planDates, type GoalInput, type GoalRow, type Macros } from './model';
+import { dinnerText, kalorierErrorMessage, planDates, type Macros } from './model';
 import { reviewChanges, reviewItems, type PlannedDay, type ReviewChange, type ReviewItem } from './review';
-
-export async function loadGoal(person: Person): Promise<GoalRow | null> {
-  const c = await getClient();
-  const { data, error } = await c.from('sp_calorie_goals').select('*').eq('person', keyFromPerson(person)).maybeSingle();
-  if (error) throw error;
-  return data;
-}
-
-/** Saves the signed-in person's own goal; the database refuses anyone else's (row-level security). */
-export async function saveGoal(householdId: string, person: Person, g: GoalInput): Promise<void> {
-  const c = await getClient();
-  const { error } = await c.from('sp_calorie_goals').upsert(
-    { household_id: householdId, person: keyFromPerson(person), sex: g.sex, age: g.age, height_cm: g.heightCm, weight_kg: g.weightKg, activity: g.activity, lose_kg: g.loseKg, target_date: g.targetDate },
-    { onConflict: 'household_id,person' },
-  );
-  if (error) throw error;
-}
 
 export class PlanError extends Error {}
 

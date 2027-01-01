@@ -507,6 +507,66 @@ with d as (delete from public.sp_habits where id = '00000000-0000-0000-0000-0000
 insert into r select 'habits: its ticks went with it', '0', count(*)::text
   from public.sp_habit_completions where habit_id = '00000000-0000-0000-0000-00000000ab03';
 
+-- Sundhed budget: profile, goal and weigh-ins (ADR-11). Jonas (U1) writes his own; Camilla (U4) reads only once he shares.
+select pg_temp.try('budget: minimum under the default for a man', '23514',
+  $$insert into public.sp_health_profiles (household_id, person, sex, birth_year, height_cm, activity, min_kcal) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'male', 1990, 180, 'light', 1300)$$);
+select pg_temp.try('budget: pace over the limit', '23514',
+  $$insert into public.sp_weight_goals (household_id, person, start_kg, target_kg, pace_kg, start_date) values ('00000000-0000-0000-0000-0000000000a1', 'b', 80, 75, 0.8, current_date)$$);
+select pg_temp.try('budget: own profile', 'ok',
+  $$insert into public.sp_health_profiles (household_id, person, sex, birth_year, height_cm, activity) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'male', 1990, 180, 'light')$$);
+select pg_temp.try('budget: own goal', 'ok',
+  $$insert into public.sp_weight_goals (household_id, person, start_kg, target_kg, pace_kg, start_date) values ('00000000-0000-0000-0000-0000000000a1', 'b', 80, 75, 0.5, current_date)$$);
+select pg_temp.try('budget: own weigh-in', 'ok',
+  $$insert into public.sp_weights (household_id, person, date, kg) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, 80)$$);
+select pg_temp.try('budget: one weigh-in a day', '23505',
+  $$insert into public.sp_weights (household_id, person, date, kg) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, 80)$$);
+select pg_temp.try('budget: cannot write the profile of the other person', '42501',
+  $$insert into public.sp_health_profiles (household_id, person, sex, birth_year, height_cm, activity) values ('00000000-0000-0000-0000-0000000000a1', 'a', 'female', 1990, 170, 'light')$$);
+select pg_temp.try('budget: cannot write the goal of the other person', '42501',
+  $$insert into public.sp_weight_goals (household_id, person, start_kg, target_kg, pace_kg, start_date) values ('00000000-0000-0000-0000-0000000000a1', 'a', 80, 75, 0.5, current_date)$$);
+select pg_temp.try('budget: cannot write a weigh-in for the other person', '42501',
+  $$insert into public.sp_weights (household_id, person, date, kg) values ('00000000-0000-0000-0000-0000000000a1', 'a', current_date, 80)$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'budget: the profile is private at first', '0', count(*)::text from public.sp_health_profiles;
+insert into r select 'budget: the goal is private at first', '0', count(*)::text from public.sp_weight_goals;
+insert into r select 'budget: weigh-ins are private at first', '0', count(*)::text from public.sp_weights;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('budget: the owner shares the plan', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'plan', true)$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'budget: a shared profile is readable', '1', count(*)::text from public.sp_health_profiles;
+insert into r select 'budget: a shared goal is readable', '1', count(*)::text from public.sp_weight_goals;
+insert into r select 'budget: shared weigh-ins are readable', '1', count(*)::text from public.sp_weights;
+with u as (update public.sp_weights set kg = 60 returning 1)
+  insert into r select 'budget: shared is read only', '0', count(*)::text from u;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'budget: another household sees no profile', '0', count(*)::text from public.sp_health_profiles;
+insert into r select 'budget: another household sees no goal', '0', count(*)::text from public.sp_weight_goals;
+insert into r select 'budget: another household sees no weigh-ins', '0', count(*)::text from public.sp_weights;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('budget: the owner stops sharing', 'ok',
+  $$update public.sp_health_sharing set shared = false where person = 'b' and metric = 'plan'$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'budget: weigh-ins are private again at once', '0', count(*)::text from public.sp_weights;
+
 -- Another household (U2)
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
@@ -550,7 +610,8 @@ set local role anon;
 select pg_temp.try('anon cannot read recipes', '42501', $$select * from public.sp_recipes$$);
 select pg_temp.try('anon cannot read the shopping list', '42501', $$select * from public.sp_shopping_items$$);
 select pg_temp.try('anon cannot read the to-dos', '42501', $$select * from public.sp_todos$$);
-select pg_temp.try('anon cannot read habits', '42501', $$select * from public.sp_habits$$);
+select pg_temp.try('anon cannot read weigh-ins', '42501', $$select * from public.sp_weights$$);
+select pg_temp.try('anon cannot read habits','42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);
 select pg_temp.try('anon cannot read widget keys', '42501', $$select id from public.sp_widget_keys$$);

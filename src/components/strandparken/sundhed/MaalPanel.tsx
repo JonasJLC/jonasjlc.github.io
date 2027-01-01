@@ -1,10 +1,12 @@
 import { Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { calculate, activityLevels, validate, toInput, type Activity, type GoalInput, type Sex } from '../lib/kalorier/model';
-import { PlanError, applyChanges, generateWeek, loadGoal, proposeReview, saveGoal } from '../lib/kalorier/repo';
+import { useEffect, useState } from 'react';
+import { emptyForm, isFilled, readForm, toForm, type PlanForm } from '../lib/budget/form';
+import { currentWeight, targetsFor, validate, type Goal, type Weight } from '../lib/budget/model';
+import { loadPlan, loadWeights, savePlan, saveWeight } from '../lib/budget/repo';
+import { PlanError, applyChanges, generateWeek, proposeReview } from '../lib/kalorier/repo';
 import { acceptedChanges, type ReviewChange } from '../lib/kalorier/review';
 import { useIdeas } from '../lib/ideas/use-ideas';
-import { addDays, longDate, todayIso } from '../lib/madplan/dates';
+import { longDate, todayIso } from '../lib/madplan/dates';
 import type { Person } from '../lib/people';
 import { useProfiles } from '../lib/profile/use-profiles';
 import { useRecipes } from '../lib/recipes/use-recipes';
@@ -12,35 +14,26 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Checkbox } from '../ui/checkbox';
 import { Icon } from '../ui/icon';
-import { SegmentedControl } from '../ui/segmented-control';
 import { notify } from '../ui/toast';
-
-type Form = { sex: Sex; age: string; height: string; weight: string; activity: Activity; loseKg: string; targetDate: string };
-const num = (s: string) => Number(s.replace(',', '.'));
-const input = 'sp-input h-12.5 w-full rounded-sp-pill bg-sp-surface px-5 text-sp-ink';
-
-function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="sp-caption text-sp-muted">{label}</span>
-      {children}
-    </label>
-  );
-}
+import { BudgetCard } from './BudgetCard';
+import { GoalForm } from './GoalForm';
+import { WeightCard } from './WeightCard';
 
 /**
- * Sundhed "Mål" (Forslag #59): the signed-in person's body data and weight goal, the daily kcal and macros worked out from
- * them, and a dinner plan with macros that is written into Madplan. A model can also review the week's dinners.
+ * Sundhed "Mål" (Forslag #59, ADR-11): the signed-in person's body data, weight goal and weigh-ins, the week's kcal worked out
+ * from them, and a dinner plan with macros that is written into Madplan. A model can also review the week's dinners.
  */
 export function MaalPanel({ householdId, person }: { householdId: string | null; person: Person }) {
   const today = todayIso();
   const { profiles, dislikes } = useProfiles(householdId);
-  const [loaded, setLoaded] = useState(false);
-  const [saved, setSaved] = useState<GoalInput | null>(null);
-  const [form, setForm] = useState<Form>({ sex: 'female', age: '', height: '', weight: '', activity: 'light', loseKg: '', targetDate: addDays(today, 56) });
+  const [loaded, setLoaded] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [savedGoal, setSavedGoal] = useState<Goal | null>(null);
+  const [savedForm, setSavedForm] = useState<PlanForm | null>(null);
+  const [form, setForm] = useState<PlanForm>(emptyForm);
+  const [weights, setWeights] = useState<Weight[]>([]);
   const recipesState = useRecipes();
   const { state: ideasState, ideas } = useIdeas();
-  const [busy, setBusy] = useState<'save' | 'generate' | 'review' | 'apply' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'weight' | 'generate' | 'review' | 'apply' | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The AI's suggested changes wait here until the person accepts some; nothing is written before that.
   const [changes, setChanges] = useState<ReviewChange[] | null>(null);
@@ -49,33 +42,49 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
 
   useEffect(() => {
     let gone = false;
-    loadGoal(person).then((row) => {
+    setLoaded('loading');
+    Promise.all([loadPlan(person, today), loadWeights(person, today)]).then(([plan, w]) => {
       if (gone) return;
-      if (row) {
-        const g = toInput(row);
-        setSaved(g);
-        setForm({ sex: g.sex, age: String(g.age), height: String(g.heightCm), weight: String(g.weightKg), activity: g.activity, loseKg: String(g.loseKg), targetDate: g.targetDate });
+      setWeights(w);
+      if (plan) {
+        const f = toForm(plan.profile, plan.goal, currentWeight(w, plan.goal, today));
+        setForm(f);
+        // A goal from before the budget is filled in, but it still has to be saved.
+        if (plan.saved) { setSavedGoal(plan.goal); setSavedForm(f); }
       }
-      setLoaded(true);
-    }).catch(() => { if (!gone) { setLoaded(true); setError('Kunne ikke hente dit mål.'); } });
+      setLoaded('ready');
+    }).catch(() => { if (!gone) setLoaded('error'); });
     return () => { gone = true; };
-  }, [person]);
+  }, [person, today]);
 
-  const goal: GoalInput = { sex: form.sex, age: num(form.age), heightCm: num(form.height), weightKg: num(form.weight), activity: form.activity, loseKg: num(form.loseKg || '0'), targetDate: form.targetDate };
-  const check = validate(goal, today);
-  const targets = useMemo(() => (check.ok ? calculate(goal, today) : null), [form, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty = JSON.stringify(saved) !== JSON.stringify(goal);
+  const { profile, goal } = readForm(form, savedGoal, today);
+  const check = validate(profile, goal, today);
+  const weightKg = currentWeight(weights, goal, today);
+  const targets = check.ok ? targetsFor(profile, goal, weightKg, today) : null;
+  const dirty = JSON.stringify(savedForm) !== JSON.stringify(form);
 
   if (!householdId) return <p className="sp-body text-sp-muted">Log ind for at sætte et mål.</p>;
-  if (!loaded) return <div aria-busy="true" aria-label="Henter mål" className="h-60 rounded-sp-card bg-sp-surface" />;
+  // An empty form here could be saved over a goal that is there, so a failed load shows no form.
+  if (loaded === 'error') return <p role="alert" className="sp-body text-sp-danger">Kunne ikke hente dit mål. Genindlæs siden og prøv igen.</p>;
+  if (loaded === 'loading') return <div aria-busy="true" aria-label="Henter mål" className="h-60 rounded-sp-card bg-sp-surface" />;
+
+  /** Stores the form and, the first time, today's weight. Throws when it fails. */
+  const store = async () => {
+    await savePlan(householdId, person, profile, goal);
+    if (weights.length === 0) {
+      const first = { date: today, kg: goal.startKg };
+      await saveWeight(householdId, person, first);
+      setWeights([first]);
+    }
+    setSavedGoal(goal);
+    setSavedForm(form);
+  };
 
   const save = async () => {
     if (!check.ok) return;
     setBusy('save');
     try {
-      await saveGoal(householdId, person, goal);
-      setSaved(goal);
+      await store();
       notify('Målet er gemt.');
     } catch {
       notify('Det lykkedes ikke. Prøv igen.');
@@ -84,8 +93,29 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
     }
   };
 
+  const weigh = async (kg: number): Promise<boolean> => {
+    setBusy('weight');
+    try {
+      const entry = { date: today, kg };
+      await saveWeight(householdId, person, entry);
+      const next = [...weights.filter((w) => w.date !== today), entry];
+      setWeights(next);
+      // A new target starts from the weight now, so the hidden field follows the weigh-ins.
+      const weight = String(Math.round(currentWeight(next, goal, today) * 10) / 10).replace('.', ',');
+      setForm((f) => ({ ...f, weight }));
+      setSavedForm((f) => f && { ...f, weight });
+      notify('Vægten er gemt.');
+      return true;
+    } catch {
+      notify('Det lykkedes ikke. Prøv igen.');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const context = () => ({
-    today, target: { kcal: targets!.dinner.kcal, ...targets!.dinner.macros },
+    today, target: targets!.dinner,
     dislikes: [...new Set([...dislikes.map((d) => d.word)])].slice(0, 50),
     preferences: [profiles[person].preferences].filter(Boolean).slice(0, 2),
   });
@@ -96,7 +126,7 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
     setError(null);
     setChanges(null);
     try {
-      if (dirty) await saveGoal(householdId, person, goal).then(() => setSaved(goal));
+      if (dirty) await store();
       if (mode === 'generate') {
         const n = await generateWeek(householdId, context());
         notify(n === 0 ? 'Alle de næste 7 dage har allerede en aftensmad.' : `${n} aftensretter med makroer er lagt i Madplan.`);
@@ -140,39 +170,13 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
 
   return (
     <div className="flex flex-col gap-sp-gap">
-      <Card className="flex flex-col gap-3">
-        <h2 className="sp-title-group">Dit mål</h2>
-        <SegmentedControl aria-label="Køn" options={[{ value: 'female', label: 'Kvinde' }, { value: 'male', label: 'Mand' }]} value={form.sex} onValueChange={(v) => set('sex', v === 'male' ? 'male' : 'female')} />
-        <div className="grid grid-cols-3 gap-2">
-          <Labelled label="Alder"><input className={input} inputMode="numeric" value={form.age} onChange={(e) => set('age', e.target.value)} /></Labelled>
-          <Labelled label="Højde (cm)"><input className={input} inputMode="decimal" value={form.height} onChange={(e) => set('height', e.target.value)} /></Labelled>
-          <Labelled label="Vægt (kg)"><input className={input} inputMode="decimal" value={form.weight} onChange={(e) => set('weight', e.target.value)} /></Labelled>
-        </div>
-        <Labelled label="Aktivitet">
-          <select className={input} value={form.activity} onChange={(e) => set('activity', activityLevels.find((a) => a.value === e.target.value)?.value ?? 'light')}>
-            {activityLevels.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-          </select>
-        </Labelled>
-        <div className="grid grid-cols-2 gap-2">
-          <Labelled label="Tab (kg), minus for at tage på"><input className={input} inputMode="decimal" placeholder="0" value={form.loseKg} onChange={(e) => set('loseKg', e.target.value)} /></Labelled>
-          <Labelled label="Inden"><input className={input} type="date" min={addDays(today, 7)} value={form.targetDate} onChange={(e) => set('targetDate', e.target.value)} /></Labelled>
-        </div>
-        {!check.ok && form.age !== '' && form.height !== '' && form.weight !== '' && <p role="status" className="sp-caption text-sp-danger">{check.error}</p>}
-        <Button variant="outline" inCard disabled={!check.ok || !dirty || busy !== null} onClick={() => void save()}>Gem mål</Button>
-      </Card>
-
-      {targets && (
-        <Card className="flex flex-col gap-2" aria-live="polite">
-          <h2 className="sp-title-group">Dit behov om dagen</h2>
-          <p className="sp-title-page">{targets.kcal} kcal</p>
-          <p className="sp-body">Protein {targets.macros.protein} g · Kulhydrat {targets.macros.carbs} g · Fedt {targets.macros.fat} g</p>
-          <p className="sp-caption text-sp-muted">
-            Uden mål brænder du ca. {targets.maintenance} kcal. Aftensmaden får ca. {targets.dinner.kcal} kcal (P{targets.dinner.macros.protein} K{targets.dinner.macros.carbs} F{targets.dinner.macros.fat}).
-            {targets.days > 0 && ` Det er ${targets.days} dage til målet.`}
-          </p>
-          {targets.limited && <p className="sp-caption text-sp-danger">Målet kræver mindre, end der er sundt at spise. Med {targets.kcal} kcal om dagen når du ca. {targets.achievableKg} kg inden datoen. Vælg en senere dato eller et mindre mål.</p>}
-        </Card>
-      )}
+      {targets && <BudgetCard targets={targets} />}
+      {weights.length > 0 && <WeightCard weights={weights} current={weightKg} today={today} busy={busy !== null} onSave={weigh} />}
+      <GoalForm
+        form={form} onChange={setForm} askWeight={weights.length === 0}
+        error={!check.ok && isFilled(form) ? check.error : null}
+        canSave={check.ok && dirty && busy === null} saving={busy === 'save'} onSave={() => void save()}
+      />
 
       {targets && (
         <Card className="flex flex-col gap-2">

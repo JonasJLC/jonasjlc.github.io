@@ -179,6 +179,24 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_health_profiles: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal: number | null; ceiling_pct: number; active_pct: number };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; sex: string; birth_year: number; height_cm: number; activity: string; min_kcal?: number | null; ceiling_pct?: number; active_pct?: number };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; sex?: string; birth_year?: number; height_cm?: number; activity?: string; min_kcal?: number | null; ceiling_pct?: number; active_pct?: number };
+        Relationships: Rel[];
+      };
+      sp_weight_goals: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week: number; cardio_per_week: number; mobility_per_week: number };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; start_kg: number; target_kg: number; pace_kg: number; start_date: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; start_kg?: number; target_kg?: number; pace_kg?: number; start_date?: string; strength_per_week?: number; cardio_per_week?: number; mobility_per_week?: number };
+        Relationships: Rel[];
+      };
+      sp_weights: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; date: string; kg: number };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; date: string; kg: number };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; date?: string; kg?: number };
+        Relationships: Rel[];
+      };
       sp_calorie_goals: {
         Row: { activity: string; age: number; created_at: string; created_by: string | null; height_cm: number; household_id: string; id: string; lose_kg: number; person: string; sex: string; target_date: string; updated_at: string; weight_kg: number };
         Insert: { activity: string; age: number; created_at?: string; created_by?: string | null; height_cm: number; household_id: string; id?: string; lose_kg?: number; person: string; sex: string; target_date: string; updated_at?: string; weight_kg: number };
