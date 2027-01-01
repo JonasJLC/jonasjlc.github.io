@@ -151,6 +151,7 @@ function Body({ habit, me, available, hasSource, onClose, onSave }: Omit<Props, 
 
         <Group title="Navn" error={errors.title}>
           <Field label="Navn på vanen" placeholder="Fx Drik vand" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={errors.title ? true : undefined} />
+          {!automatic && !habit && title === '' && <Row>{['Kreatin', 'Vitaminer'].map((t) => <Chip key={t} selected={false} onClick={() => setTitle(t)}>{t}</Chip>)}</Row>}
         </Group>
 
         <Group title="Hvor tit?" error={errors.frequency}>

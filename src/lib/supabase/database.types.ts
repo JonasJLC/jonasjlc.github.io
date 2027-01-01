@@ -179,6 +179,18 @@ export type Database = {
         };
         Relationships: Rel[];
       };
+      sp_workouts: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; date: string; type: string };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; date: string; type: string };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; date?: string; type?: string };
+        Relationships: Rel[];
+      };
+      sp_training_titles: {
+        Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; title: string; type: string };
+        Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; title: string; type: string };
+        Update: { created_at?: string; created_by?: string | null; updated_at?: string; household_id?: string; person?: string; title?: string; type?: string };
+        Relationships: Rel[];
+      };
       sp_kcal_reservations: {
         Row: { created_at: string; created_by: string | null; updated_at: string; household_id: string; person: string; date: string; kcal: number; reason: string };
         Insert: { created_at?: string; created_by?: string | null; updated_at?: string; household_id: string; person: string; date: string; kcal: number; reason: string };

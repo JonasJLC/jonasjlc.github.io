@@ -8,6 +8,7 @@ import { workoutName } from '../health/insights.ts';
 import { sourceNames, type DayView } from '../health/model.ts';
 import { addDays, dayOfMonth, mondayOf, weekDays, type IsoDate } from '../madplan/dates.ts';
 import type { Person } from '../people.ts';
+import type { Planned } from '../training/model.ts';
 
 export type Reservation = { date: IsoDate; kcal: number; reason: string };
 
@@ -76,8 +77,8 @@ const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
 const hours = (min: number) => `${Math.floor(min / 60)} t ${Math.round(min % 60)} m`;
 
 /** The day in the order it happens: the night, meals, workouts from the watch, and Madplan's dinner until one is logged. */
-export function timeline({ date, today, meals, person, health, dinner }: {
-  date: IsoDate; today: IsoDate; meals: readonly Meal[]; person: Person; health: DayView | null; dinner: string | null;
+export function timeline({ date, today, meals, person, health, dinner, training = [] }: {
+  date: IsoDate; today: IsoDate; meals: readonly Meal[]; person: Person; health: DayView | null; dinner: string | null; /** The calendar's training this day. */ training?: readonly Planned[];
 }): TimelineEntry[] {
   const out: TimelineEntry[] = [];
   const sleep = health?.detail?.sleep_detail;
@@ -98,6 +99,11 @@ export function timeline({ date, today, meals, person, health, dinner }: {
       key: `w${i}`, time: w.start?.slice(11, 16) ?? '12:00', kind: 'workout', label: 'Træning', planned: false,
       text: [workoutName(w.type), w.min ? `${Math.round(w.min)} min` : null, w.kcal ? `${whole(w.kcal)} kcal` : null].filter((t) => t !== null).join(' · '),
     });
+  }
+  // What the watch recorded stands for itself; the calendar's line is for what is not done yet, or was ticked by hand.
+  for (const [i, p] of training.entries()) {
+    if (p.done && out.some((e) => e.kind === 'workout')) continue;
+    out.push({ key: `t${i}`, time: p.time ?? '12:00', kind: 'workout', label: p.done ? 'Træning' : date < today ? 'Kalender · ikke registreret' : 'Planlagt · Kalender', text: p.title, planned: !p.done });
   }
   const eaten = out.some((e) => e.meal?.type === 'dinner');
   if (dinner && date >= today && !eaten) out.push({ key: 'dinner', time: DINNER_TIME, kind: 'dinner', label: 'Planlagt · Madplan', text: dinner, planned: true });
