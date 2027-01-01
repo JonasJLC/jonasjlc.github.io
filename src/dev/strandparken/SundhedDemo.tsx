@@ -87,6 +87,7 @@ function UgeDemo({ others }: { others: boolean }) {
     const change = (fn: (d: UgeData) => Partial<UgeData>) => { setData((d) => ({ ...d, ...fn(d) })); return Promise.resolve(true); };
     return {
       foods: loadFoods, lookUp: lookUpBarcode,
+      readPhoto: () => Promise.resolve({ title: 'Kylling med ris og kimchi', ingredients: [{ name: 'kyllingebryst', grams: 150, cooked: true, sure: true }, { name: 'ris', grams: 180, cooked: true, sure: true }, { name: 'kimchi', grams: 40, cooked: false, sure: true }, { name: 'olivenolie', grams: 8, cooked: false, sure: false }] }),
       save: (m) => change((d) => ({ meals: [...d.meals.filter((x) => x.id !== m.id), meal(m)] })),
       addFavorite: (name, items) => change((d) => ({ favorites: [...d.favorites, { id: name, name, items }] })),
       removeFavorite: (f) => change((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) })),

@@ -1,6 +1,6 @@
 import { getClient } from '../auth';
 import { importErrorMessage, type ImportedRecipe } from './import';
-import { shrinkImage } from './repo';
+import { shrinkImage, toBase64 } from './repo';
 
 export class ImportError extends Error {}
 
@@ -30,11 +30,7 @@ export const importFromText = (text: string, sourceUrl?: string) => call({ kind:
 export async function importFromImages(files: File[], sourceUrl?: string) {
   const images = await Promise.all(
     files.map(async (f) => {
-      const blob = await shrinkImage(f);
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      return { mediaType: 'image/jpeg' as const, data: btoa(binary) };
+      return { mediaType: 'image/jpeg' as const, data: await toBase64(await shrinkImage(f)) };
     }),
   );
   return call({ kind: 'images', images, ...(sourceUrl ? { sourceUrl } : {}) });

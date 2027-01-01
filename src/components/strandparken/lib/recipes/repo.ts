@@ -60,6 +60,13 @@ export async function shrinkImage(file: Blob, maxEdge = PHOTO_EDGE, quality = 0.
   return blob;
 }
 
+export async function toBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 /** For ideas, whose photos have no thumbnail: one file under `<household>/<folder>/`. */
 export async function uploadPhoto(householdId: string, recipeId: string, file: File): Promise<string> {
   const c = await getClient();

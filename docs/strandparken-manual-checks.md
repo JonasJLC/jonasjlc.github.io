@@ -8,9 +8,18 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: a meal from a photo (1 Jan 2027, ADR-17)
+
+- [ ] `meal-photo` deployed.
+- [ ] On an iPhone: Log mad, Foto, take a picture of a plate. Names and grams are sensible, and rice or pasta counts as cooked.
+- [ ] A food that is not found asks for a food, and counts once it is picked.
+- [ ] A photo without food gives a message, and the meal can still be logged by searching.
+- [ ] Weigh two meals on a kitchen scale and compare with the photo's grams.
+
 ## Sundhed: the widget (1 Jan 2027, ADR-16)
 
-- [ ] `widget-today` deployed (`calendar` is unchanged). A widget with the old script still updates.
+- [x] `widget-today` deployed (1 Jan; `calendar` is unchanged).
+- [ ] A widget with the old script still updates.
 - [ ] Paste the new script on each phone. Write `sundhed` under Parameter: kcal left and steps match the app, in small, medium and large.
 - [ ] Tap the kcal card, the next action and the habits: the app opens on the week, the day and the habits. Tick one; the widget shows it after its next refresh.
 - [ ] The widget without the parameter, and the one on the Lock Screen, show no kcal or steps.
