@@ -2,7 +2,7 @@ import { ChevronLeft, Clock, Star, Users } from 'lucide-react';
 import { useState } from 'react';
 import { formatQuantity, scaleIngredient } from '../lib/recipes/scale';
 import type { Recipe } from '../lib/recipes/model';
-import { PHOTO_EDGE, removePhoto, setArchived, setPhoto, uploadPhotoPair } from '../lib/recipes/repo';
+import { linkIngredient, PHOTO_EDGE, removePhoto, setArchived, setPhoto, uploadPhotoPair } from '../lib/recipes/repo';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { DishImage } from '../ui/dish-image';
@@ -11,11 +11,12 @@ import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { Sheet, SheetContent, SheetHeader, SheetTrigger } from '../ui/sheet';
 import { RecipeActionBar } from './RecipeActionBar';
+import { RecipeNutrition } from './RecipeNutrition';
 import { RecipePrice } from './RecipePrice';
 import { Stepper } from '../ui/stepper';
 import { notify } from '../ui/toast';
 
-type Props = { householdId: string | null; recipe: Recipe; category: string | null; photo?: string; /** The photo is still being fetched (Idé 1). */ pending?: boolean; onChanged: () => Promise<void>; favorite?: boolean; onToggleFavorite?: () => void };
+type Props = { householdId: string | null; recipe: Recipe; /** Every recipe, so a food chosen for an ingredient goes for all of them. */ recipes: readonly Recipe[]; category: string | null; photo?: string; /** The photo is still being fetched (Idé 1). */ pending?: boolean; onChanged: () => Promise<void>; favorite?: boolean; onToggleFavorite?: () => void };
 
 const heroButton = 'sp-button-sm inline-flex min-h-sp-target items-center rounded-sp-pill bg-sp-surface px-3.5 text-sp-ink shadow-sp-float active:bg-sp-track';
 
@@ -30,7 +31,7 @@ function Stat({ icon, label, value }: { icon: typeof Clock; label: string; value
 }
 
 /** One recipe (UI spec §5.11): photo, overlapping sheet, persons stepper that scales the amounts, ingredients and steps. */
-export function RecipeDetail({ householdId, recipe, category, photo, pending = false, onChanged, favorite = false, onToggleFavorite }: Props) {
+export function RecipeDetail({ householdId, recipe, recipes, category, photo, pending = false, onChanged, favorite = false, onToggleFavorite }: Props) {
   const [persons, setPersons] = useState(recipe.base_servings);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -95,6 +96,17 @@ export function RecipeDetail({ householdId, recipe, category, photo, pending = f
     }
   };
 
+  const link = async (ingredientId: string, foodRef: string | null, foodG: number | null) => {
+    try {
+      await linkIngredient(recipes, recipe.ingredients.find((i) => i.id === ingredientId)!, foodRef, foodG);
+      await onChanged();
+      return true;
+    } catch {
+      notify('Det lykkedes ikke. Prøv igen.');
+      return false;
+    }
+  };
+
   return (
     <article className={householdId && !recipe.archived_at ? 'mb-sp-action flex flex-col' : 'flex flex-col'}>
       <div className="sp-bleed-top sp-photo-hero relative -mx-sp-page-x">
@@ -135,6 +147,7 @@ export function RecipeDetail({ householdId, recipe, category, photo, pending = f
         </div>
 
         <Stepper value={persons} onChange={setPersons} />
+        <RecipeNutrition recipe={recipe} onLink={canEditPhoto ? link : null} />
         <RecipePrice recipe={recipe} persons={persons} />
 
         <SegmentedControl aria-label="Visning" defaultValue="ingredienser" options={[{ value: 'ingredienser', label: 'Ingredienser' }, { value: 'fremgang', label: 'Fremgangsmåde' }]}>

@@ -688,6 +688,41 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 set local role authenticated;
 insert into r select 'reservations: another household sees none', '0', count(*)::text from public.sp_kcal_reservations;
 
+-- Shared dinners (ADR-14): pots belong to the household, and an ingredient's food has a fixed form.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('pots: member adds', 'ok',
+  $$insert into public.sp_pots (id, household_id, name, grams) values ('00000000-0000-0000-0000-0000000000f7', '00000000-0000-0000-0000-0000000000a1', 'Stor gryde', 1220)$$);
+select pg_temp.try('pots: no weight', '23514',
+  $$insert into public.sp_pots (id, household_id, name, grams) values ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a1', 'Stor gryde', 0)$$);
+select pg_temp.try('pots: no name', '23514',
+  $$insert into public.sp_pots (id, household_id, name, grams) values ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a1', ' ', 5)$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'pots: the other person sees it', '1', count(*)::text from public.sp_pots;
+with u as (update public.sp_pots set grams = 1230 returning 1)
+  insert into r select 'pots: the other person changes it', '1', count(*)::text from u;
+select pg_temp.try('food link: recipe', 'ok',
+  $$insert into public.sp_recipes (id, household_id, title, base_servings) values ('00000000-0000-0000-0000-0000000000f8', '00000000-0000-0000-0000-0000000000a1', 'Ret', 2)$$);
+select pg_temp.try('food link: a food and grams', 'ok',
+  $$insert into public.sp_recipe_ingredients (household_id, recipe_id, position, name, food_ref, food_g) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000f8', 0, 'løg', 'frida:716', 120)$$);
+select pg_temp.try('food link: not counted', 'ok',
+  $$insert into public.sp_recipe_ingredients (household_id, recipe_id, position, name, food_ref, food_g) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000f8', 0, 'løg', 'none', null)$$);
+select pg_temp.try('food link: something else', '23514',
+  $$insert into public.sp_recipe_ingredients (household_id, recipe_id, position, name, food_ref, food_g) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000f8', 0, 'løg', 'x', null)$$);
+select pg_temp.try('food link: negative grams', '23514',
+  $$insert into public.sp_recipe_ingredients (household_id, recipe_id, position, name, food_ref, food_g) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000f8', 0, 'løg', null, -1)$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'pots: another household sees none', '0', count(*)::text from public.sp_pots;
+select pg_temp.try('pots: not into another household', '42501',
+  $$insert into public.sp_pots (id, household_id, name, grams) values ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a1', 'Stor gryde', 900)$$);
+
 -- Another household (U2)
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
@@ -735,6 +770,7 @@ select pg_temp.try('anon cannot read weigh-ins', '42501', $$select * from public
 select pg_temp.try('anon cannot read meals', '42501', $$select * from public.sp_meals$$);
 select pg_temp.try('anon cannot log a meal', '42501', $$select public.sp_save_meal('{}', '[]')$$);
 select pg_temp.try('anon cannot read reservations', '42501', $$select * from public.sp_kcal_reservations$$);
+select pg_temp.try('anon cannot read pots', '42501', $$select * from public.sp_pots$$);
 select pg_temp.try('anon cannot read habits','42501', $$select * from public.sp_habits$$);
 select pg_temp.try('anon cannot read habit completions', '42501', $$select * from public.sp_habit_completions$$);
 select pg_temp.try('anon cannot read calendars', '42501', $$select * from public.sp_calendar_sources$$);

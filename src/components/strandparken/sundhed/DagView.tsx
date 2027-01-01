@@ -26,10 +26,12 @@ type Props = {
   entries: readonly TimelineEntry[]; habits: readonly DayHabit[];
   reservation: Reservation | null;
   onReserve: (r: Reservation) => Promise<boolean>; onLog: () => void; onMeal: (m: Meal) => void;
+  /** Logs Madplan's dinner; null when it is not a recipe or not today. */
+  onDinner: (() => void) | null;
 };
 
 /** One day as a timeline (concept B): the night, meals, workouts and what is still planned. */
-export function DagView({ date, today, firstDate, person, isOwner, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal }: Props) {
+export function DagView({ date, today, firstDate, person, isOwner, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner }: Props) {
   const kcal = eaten?.kcal ?? 0;
   const left = budget === null ? null : budget - kcal;
   const last = addDays(mondayOf(today), 6);
@@ -55,7 +57,7 @@ export function DagView({ date, today, firstDate, person, isOwner, eaten, budget
       <Card>
         {entries.length === 0 ? <p className="sp-body text-sp-muted">{date > today ? 'Intet er planlagt endnu.' : 'Intet er logget.'}</p> : (
           <ol aria-label="Dagen" className="flex flex-col">
-            {entries.map((e, i) => <Entry key={e.key} entry={e} last={i === entries.length - 1} onMeal={isOwner ? onMeal : null} />)}
+            {entries.map((e, i) => <Entry key={e.key} entry={e} last={i === entries.length - 1} onOpen={e.meal ? (isOwner ? () => onMeal(e.meal!) : null) : e.kind === 'dinner' ? onDinner : null} />)}
           </ol>
         )}
       </Card>
@@ -87,7 +89,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const dots = { sleep: 'bg-sp-dash', meal: 'bg-sp-primary', workout: 'bg-sp-cal-2', dinner: '' } as const;
 
-function Entry({ entry: e, last, onMeal }: { entry: TimelineEntry; last: boolean; onMeal: ((m: Meal) => void) | null }) {
+function Entry({ entry: e, last, onOpen }: { entry: TimelineEntry; last: boolean; onOpen: (() => void) | null }) {
   const label = e.meal ? mealLabel(e.meal.type) + (e.meal.source === 'photo' ? ' · foto' : '') : e.label;
   const body = (
     <>
@@ -96,6 +98,7 @@ function Entry({ entry: e, last, onMeal }: { entry: TimelineEntry; last: boolean
         {e.meal && <Badge tone={e.meal.confidence === 'high' ? 'positive' : 'neutral'}><span className="sr-only">Sikkerhed: </span>{confidenceLabels[e.meal.confidence]}</Badge>}
       </span>
       <span className="sp-body block break-words">{e.text}</span>
+      {e.kind === 'dinner' && onOpen && <span className="sp-button-sm block pt-1 text-sp-primary">Vej og log</span>}
     </>
   );
   return (
@@ -104,8 +107,8 @@ function Entry({ entry: e, last, onMeal }: { entry: TimelineEntry; last: boolean
         <span className={cn('mt-1.5 size-3 shrink-0 rounded-full', e.planned ? 'border border-dashed border-sp-dash' : dots[e.kind])} />
         {!last && <span className="w-px flex-1 bg-sp-line" />}
       </span>
-      {e.meal && onMeal
-        ? <button type="button" className="min-w-0 flex-1 pb-4 text-left active:opacity-60" onClick={() => onMeal(e.meal!)}>{body}</button>
+      {onOpen
+        ? <button type="button" className="min-w-0 flex-1 pb-4 text-left active:opacity-60" onClick={onOpen}>{body}</button>
         : <div className="min-w-0 flex-1 pb-4">{body}</div>}
     </li>
   );

@@ -1,4 +1,4 @@
-import { Barcode, History, Plus, Star, Trash2, X } from 'lucide-react';
+import { Barcode, BookOpen, History, Plus, Star, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { num } from '../lib/budget/form';
 import {
@@ -8,6 +8,7 @@ import {
 import { addDays, longDate, type IsoDate } from '../lib/madplan/dates';
 import type { Person } from '../lib/people';
 import { fold } from '../lib/recipes/filter';
+import type { Recipe } from '../lib/recipes/model';
 import type { LogActions } from '../lib/uge/use-uge';
 import { Button } from '../ui/button';
 import { Card, CardRow } from '../ui/card';
@@ -17,15 +18,15 @@ import { Icon } from '../ui/icon';
 import { Sheet, SheetContent, SheetHeader } from '../ui/sheet';
 import { BarcodeScanner } from './BarcodeScanner';
 import { Labelled } from './GoalForm';
-
-const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
-const decimal = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+import { gramsOk, Hit, IngredientRows, MAX_ITEMS, toItem, toRow, useFoods, whole, type Row } from './Ingredients';
 
 type Props = {
   date: IsoDate; now: string; person: Person; meals: readonly Meal[]; favorites: readonly Favorite[];
   /** The meal being changed; null for a new one. */
   meal: Meal | null;
   actions: LogActions; onClose: () => void;
+  /** Recipes to start from, the day's planned one first. Picking one closes this sheet. */
+  recipes: readonly Recipe[]; onRecipe: (recipe: Recipe, type: MealType, time: string) => void;
 };
 
 /** "Log frokost": find foods in any of the ways, adjust the grams, and save. The body mounts on opening, so it starts fresh. */
@@ -41,31 +42,20 @@ export function LogSheet({ open, ...props }: Props & { open: boolean }) {
   );
 }
 
-type Row = { key: number; food: Food; grams: string };
-let keys = 0;
-const toRow = ({ g, ...food }: Item): Row => ({ key: ++keys, food, grams: decimal(g) });
-const MAX_ITEMS = 60;
-const gramsOk = (g: number) => g > 0 && g <= 20_000;
-
-function Body({ date, now, person, meals, favorites, meal, actions, onClose, onStarted }: Props & { onStarted: (v: boolean) => void }) {
+function Body({ date, now, person, meals, favorites, meal, actions, onClose, recipes, onRecipe, onStarted }: Props & { onStarted: (v: boolean) => void }) {
   const [type, setType] = useState<MealType>(meal?.type ?? mealTypeAt(now));
   const [time, setTime] = useState(meal?.time ?? now);
   const [rows, setRows] = useState<Row[]>(() => (meal ? meal.items.map(toRow) : []));
   const [source, setSource] = useState<MealSource | null>(meal?.source ?? null);
   const [name, setName] = useState<string | null>(null);
-  const [tool, setTool] = useState<'barcode' | 'favorites' | 'own' | null>(null);
+  const [tool, setTool] = useState<'barcode' | 'favorites' | 'own' | 'recipe' | null>(null);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [foods, setFoods] = useState<Food[] | 'loading' | 'error'>('loading');
+  const foods = useFoods(actions.foods);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const listId = useId();
 
-  useEffect(() => {
-    let gone = false;
-    actions.foods().then((f) => { if (!gone) setFoods(f); }).catch(() => { if (!gone) setFoods('error'); });
-    return () => { gone = true; };
-  }, [actions]);
   useEffect(() => onStarted(rows.length > 0), [rows.length, onStarted]);
 
   const recent = useMemo(() => recentItems(meals, person), [meals, person]);
@@ -74,7 +64,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, onS
   const favoriteHits = words.length === 0 ? [] : favorites.filter((f) => words.every((w) => fold(f.name).includes(w))).slice(0, 5);
   const yesterday = sameAsYesterday(meals, person, type, addDays(date, -1));
 
-  const items: Item[] = rows.map((r) => ({ ...r.food, g: num(r.grams) }));
+  const items: Item[] = rows.map(toItem);
   const valid = items.length > 0 && items.every((i) => gramsOk(i.g));
   const counted = items.filter((i) => gramsOk(i.g));
   const totals = sumItems(counted);
@@ -132,14 +122,16 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, onS
           {mealTypes.map((t) => <Chip key={t.value} selected={type === t.value} className="min-w-0 flex-1 px-1" onClick={() => setType(t.value)}>{t.label}</Chip>)}
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Chip selected={tool === 'barcode'} className="gap-2 px-2" onClick={() => setTool(tool === 'barcode' ? null : 'barcode')}><Icon icon={Barcode} />Stregkode</Chip>
           <Chip selected={tool === 'favorites'} className="gap-2 px-2" onClick={() => setTool(tool === 'favorites' ? null : 'favorites')}><Icon icon={Star} />Favorit</Chip>
           <Button variant="outline" className="px-2" disabled={!yesterday || busy} onClick={() => yesterday && add(itemsEaten(yesterday, person), 'copy', yesterday.title)}><Icon icon={History} />Som i går</Button>
+          <Chip selected={tool === 'recipe'} className="gap-2 px-2" disabled={recipes.length === 0 || rows.length > 0} onClick={() => setTool(tool === 'recipe' ? null : 'recipe')}><Icon icon={BookOpen} />Fra opskrift</Chip>
         </div>
 
         {tool === 'barcode' && <BarcodeScanner busy={busy} onCode={(c) => void scan(c)} />}
         {tool === 'favorites' && <Favorites favorites={favorites} busy={busy} onPick={(f) => add(f.items, 'favorite', f.name)} onRemove={async (f) => { setBusy(true); await actions.removeFavorite(f); setBusy(false); }} />}
+        {tool === 'recipe' && <Recipes recipes={recipes} onPick={(r) => onRecipe(r, type, time || now)} />}
         {tool === 'own' && <OwnFood name={query} onAdd={(i) => add([i], 'search')} />}
         {note && <p role="alert" className="sp-small text-sp-danger">{note}</p>}
 
@@ -173,26 +165,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, onS
 
         {rows.length > 0 && (
           <Card className="flex flex-col gap-2">
-            <ul aria-label="Ingredienser">
-              {rows.map((r, i) => (
-                <CardRow key={r.key} className="flex items-center gap-2 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="sp-body break-words">{r.food.name}</p>
-                    <p className="sp-caption text-sp-muted">{gramsOk(items[i].g) ? `${whole((r.food.kcal * items[i].g) / 100)} kcal` : 'Skriv gram'}</p>
-                  </div>
-                  <label className="flex shrink-0 items-center gap-1">
-                    <span className="sr-only">Gram {r.food.name}</span>
-                    <input
-                      className="sp-input h-sp-target w-20 rounded-sp-pill bg-sp-bg px-3 text-right text-sp-ink" inputMode="decimal" autoComplete="off" value={r.grams}
-                      aria-invalid={gramsOk(items[i].g) ? undefined : true} onFocus={(e) => e.target.select()}
-                      onChange={(e) => { const grams = e.target.value; setRows((all) => all.map((x) => (x.key === r.key ? { ...x, grams } : x))); }}
-                    />
-                    <span aria-hidden className="sp-body text-sp-muted">g</span>
-                  </label>
-                  <Button variant="icon" aria-label={`Fjern ${r.food.name}`} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}><Icon icon={X} /></Button>
-                </CardRow>
-              ))}
-            </ul>
+            <IngredientRows rows={rows} onChange={setRows} />
             <p className="sp-body-strong" aria-live="polite">I alt {whole(totals.kcal)} kcal · {whole(totals.protein)} g protein</p>
             <p className="sp-caption text-sp-muted">Kulhydrat {whole(totals.carbs)} g · Fedt {whole(totals.fat)} g · Sikkerhed: {confidenceLabels[confidence]}</p>
           </Card>
@@ -216,12 +189,19 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, onS
   );
 }
 
-function Hit({ name, detail, onClick }: { name: string; detail: string; onClick: () => void }) {
+function Recipes({ recipes, onPick }: { recipes: readonly Recipe[]; onPick: (r: Recipe) => void }) {
+  const [query, setQuery] = useState('');
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const hits = recipes.filter((r) => words.every((w) => fold(r.title).includes(w))).slice(0, 25);
   return (
-    <button type="button" className="flex min-h-sp-target w-full flex-col justify-center py-2 text-left active:bg-sp-track" onClick={onClick}>
-      <span className="sp-body">{name}</span>
-      <span className="sp-caption text-sp-muted">{detail}</span>
-    </button>
+    <div className="flex flex-col gap-2">
+      <Field label="Søg efter opskrift" placeholder="Søg efter opskrift" type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {hits.length === 0 ? <p className="sp-small text-sp-muted">Ingen opskrifter passer.</p> : (
+        <Card className="max-h-72 overflow-y-auto py-0">
+          <ul aria-label="Opskrifter">{hits.map((r) => <CardRow key={r.id}><Hit name={r.title} detail={`Opskrift til ${r.base_servings} personer`} onClick={() => onPick(r)} /></CardRow>)}</ul>
+        </Card>
+      )}
+    </div>
   );
 }
 
