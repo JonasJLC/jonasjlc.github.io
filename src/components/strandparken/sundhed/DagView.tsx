@@ -1,11 +1,12 @@
-import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { Check, ChevronRight, Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { num } from '../lib/budget/form';
-import { confidenceLabels, mealLabel, type Meal, type Nutrition } from '../lib/food/model';
-import { addDays, longDate, mondayOf, type IsoDate } from '../lib/madplan/dates';
-import { pauseLabel, type Pause } from '../lib/pause/model';
+import { kcalOf } from '../lib/food/goto';
+import { confidenceLabels, mealLabel, type Favorite, type Meal, type Nutrition } from '../lib/food/model';
+import { longDate, type IsoDate } from '../lib/madplan/dates';
+import { pauseEnd, pauseLabel, type Pause } from '../lib/pause/model';
 import type { Person } from '../lib/people';
-import { sundhedDagHref, sundhedUgeHref } from '../lib/routes';
+import { goToHref, sundhedDagHref, sundhedUgeHref } from '../lib/routes';
 import { MAX_RESERVED, type Reservation, type TimelineEntry } from '../lib/uge/model';
 import { cn } from '../lib/utils';
 import { Badge } from '../ui/badge';
@@ -15,20 +16,29 @@ import { Chip } from '../ui/chip';
 import { Icon } from '../ui/icon';
 import type { TrainingType } from '../lib/budget/model';
 import type { TrainingDay } from '../lib/training/model';
+import { ProgressBar } from '../ui/progress-bar';
+import { DayStrip, type StripDay } from './DayStrip';
 import { Labelled } from './GoalForm';
 import { TrainingChips } from './TrainingCard';
 
 const whole = (n: number) => Math.round(n).toLocaleString('da-DK');
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export type DayHabit = { id: string; title: string; done: boolean; /** Null when it cannot be ticked here. */ onToggle: (() => void) | null };
 
 type Props = {
-  date: IsoDate; today: IsoDate; firstDate: IsoDate; person: Person; isOwner: boolean;
+  date: IsoDate; today: IsoDate; person: Person; isOwner: boolean;
   eaten: Nutrition | null;
   /** Set on a day in a pause, which has no budget. */
   pause: Pause | null;
   /** The day's whole budget; null without a goal and in a pause. */
-  budget: number | null; protein: number | null; active: number | null;
+  budget: number | null; /** The goal's kcal for any day; the budget differs only by what was set aside. */ normal: number | null; protein: number | null; active: number | null;
+  /** The days of the same week. */
+  strip: readonly StripDay[];
+  /** What is said or asked today: above the timeline, and last on the page. */
+  notes?: ReactNode; after?: ReactNode;
+  /** Logged with one tap. */
+  goTo: readonly Favorite[]; onGoTo: (f: Favorite) => void;
   entries: readonly TimelineEntry[]; habits: readonly DayHabit[];
   reservation: Reservation | null;
   onReserve: (r: Reservation) => Promise<boolean>; onLog: () => void; onMeal: (m: Meal) => void;
@@ -38,30 +48,59 @@ type Props = {
   training: TrainingDay | null; onTrain: ((type: TrainingType, on: boolean) => void) | null;
 };
 
-/** One day as a timeline (concept B): the night, meals, workouts and what is still planned. */
-export function DagView({ date, today, firstDate, person, isOwner, pause, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner, training, onTrain }: Props) {
+/** One day: which one it is, what is left of its budget, and what happened in the order it happened. Sundhed opens here on today. */
+export function DagView({ date, today, person, isOwner, pause, eaten, budget, normal, protein, active, strip, notes, after, goTo, onGoTo, entries, habits, reservation, onReserve, onLog, onMeal, onDinner, training, onTrain }: Props) {
   const kcal = eaten?.kcal ?? 0;
-  const left = budget === null ? null : budget - kcal;
-  const last = addDays(mondayOf(today), 6);
-  const step = (d: IsoDate) => { window.location.replace(sundhedDagHref(d, person)); };
   const title = longDate(date);
+  const extra = reservation && reservation.kcal > 0 ? reservation : null;
+  const moved = budget !== null && normal !== null ? normal + (extra?.kcal ?? 0) - budget : 0;
   return (
     <div className="flex flex-col gap-sp-gap">
-      <a href={sundhedUgeHref(person)} className="sp-button-sm inline-flex min-h-sp-target items-center gap-1 self-start text-sp-primary"><Icon icon={ChevronLeft} />Ugen</a>
-      <div className="flex items-center justify-between gap-2">
-        <Button variant="icon" aria-label="Dagen før" disabled={date <= firstDate} onClick={() => step(addDays(date, -1))}><Icon icon={ChevronLeft} /></Button>
-        <h2 className="sp-title-section text-center" aria-live="polite">{title.charAt(0).toUpperCase() + title.slice(1)}</h2>
-        <Button variant="icon" aria-label="Dagen efter" disabled={date >= last} onClick={() => step(addDays(date, 1))}><Icon icon={ChevronRight} /></Button>
+      <div className="flex min-h-sp-target items-center justify-between gap-2">
+        <h2 className="sp-title-section" aria-live="polite">{date === today ? 'I dag, ' : ''}{date === today ? title : capital(title)}</h2>
+        <a href={date === today ? sundhedUgeHref(person) : sundhedDagHref(today, person)} className="sp-button-sm inline-flex min-h-sp-target shrink-0 items-center text-sp-primary">{date === today ? 'Hele ugen' : 'Til i dag'}</a>
       </div>
+      <DayStrip days={strip} selected={date} today={today} person={person} />
 
-      {pause && <p className="sp-body rounded-sp-row bg-sp-primary-tint px-4 py-3 text-sp-primary">Pause · {pauseLabel(pause.reason)}. Intet budget i dag.</p>}
-      <div className="grid grid-cols-3 gap-2">
-        {left === null ? <Stat label="Spist" value={whole(kcal)} /> : date > today ? <Stat label="Budget" value={whole(budget!)} /> : <Stat label={left < 0 ? 'Over' : 'Tilbage'} value={whole(Math.abs(left))} />}
-        <Stat label="Protein (g)" value={protein === null ? whole(eaten?.protein ?? 0) : `${whole(eaten?.protein ?? 0)}/${protein}`} />
-        <Stat label="Aktiv (kcal)" value={active === null ? '–' : whole(active)} />
-      </div>
+      <Card className="flex flex-col gap-3">
+        {pause ? (
+          <p className="flex flex-col gap-1"><span className="sp-title-page">{pauseLabel(pause.reason)}</span><span className="sp-body text-sp-muted">Pause til og med {pauseEnd(pause)}. Intet budget så længe.</span></p>
+        ) : budget === null ? (
+          <>
+            <p><span className="sp-stat-lg sp-figures">{whole(kcal)}</span> <span className="sp-body text-sp-muted">kcal spist</span></p>
+            {isOwner && <p className="sp-body"><a className="underline" href="#sundhed/maal">Sæt et mål</a> for at få et dagsbudget.</p>}
+          </>
+        ) : (
+          <>
+            <p>
+              <span className="sp-stat-lg sp-figures">{whole(date > today ? budget : Math.abs(budget - kcal))}</span>{' '}
+              <span className="sp-body text-sp-muted">{date > today ? 'kcal til dagen' : `kcal ${kcal > budget ? 'over' : 'tilbage af'} ${whole(budget)}`}</span>
+            </p>
+            {date <= today && <ProgressBar value={Math.round(kcal)} max={budget} label="Spist" valueText={`${whole(kcal)} af ${whole(budget)} kcal`} />}
+          </>
+        )}
+        <dl className="grid grid-cols-3 gap-2">
+          <Stat label="Spist" value={`${whole(kcal)} kcal`} />
+          <Stat label="Protein" value={protein === null ? `${whole(eaten?.protein ?? 0)} g` : `${whole(eaten?.protein ?? 0)}/${protein} g`} />
+          <Stat label="Aktiv" value={active === null ? '–' : `${whole(active)} kcal`} />
+        </dl>
+        {extra && <p className="sp-caption text-sp-muted">{whole(extra.kcal)} kcal ekstra er sat af til {extra.reason}.</p>}
+        {moved > 0 && <p className="sp-caption text-sp-muted">Dit mål er {whole(normal!)} kcal. {whole(moved)} kcal er flyttet til en anden dag i ugen.</p>}
+      </Card>
 
       {isOwner && date <= today && <Button onClick={onLog}><Icon icon={Plus} />Log måltid</Button>}
+      {isOwner && date <= today && goTo.length > 0 && (
+        <section aria-label="Go-to-måltider" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="sp-title-group">Go-to</h3>
+            <a href={goToHref} className="sp-button-sm inline-flex min-h-sp-target items-center text-sp-primary">Se alle</a>
+          </div>
+          <div className="-mx-sp-page-x sp-chip-scroll flex gap-2 overflow-x-auto px-sp-page-x">
+            {goTo.map((f) => <Button key={f.id} variant="outline" aria-label={`Log 1 portion ${f.name}, ${whole(kcalOf(f))} kcal`} onClick={() => onGoTo(f)}><Icon icon={Plus} size={16} />{f.name} · {whole(kcalOf(f))}</Button>)}
+          </div>
+        </section>
+      )}
+      {notes}
 
       <Card>
         {entries.length === 0 ? <p className="sp-body text-sp-muted">{date > today ? 'Intet er planlagt endnu.' : 'Intet er logget.'}</p> : (
@@ -85,16 +124,18 @@ export function DagView({ date, today, firstDate, person, isOwner, pause, eaten,
       )}
 
       {isOwner && !pause && date >= today && <ReserveForm key={`${date}-${reservation?.kcal ?? 0}`} date={date} reservation={reservation} onReserve={onReserve} />}
+      {date !== today && <a href={sundhedUgeHref(person)} className="sp-button-sm inline-flex min-h-sp-target items-center gap-1 self-start text-sp-primary">Se hele ugen<Icon icon={ChevronRight} /></a>}
+      {after}
     </div>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card className="flex flex-col gap-1 px-3">
-      <span className="sp-caption text-sp-muted">{label}</span>
-      <span className="sp-title-section sp-figures">{value}</span>
-    </Card>
+    <div className="flex flex-col">
+      <dt className="sp-caption text-sp-muted">{label}</dt>
+      <dd className="sp-body-strong sp-figures">{value}</dd>
+    </div>
   );
 }
 

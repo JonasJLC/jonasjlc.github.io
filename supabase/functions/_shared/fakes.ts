@@ -39,7 +39,7 @@ export const request = (init: { method?: string; token?: string | null; body?: u
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
 
-type Reply = { text?: string; stop?: string; usage?: { input_tokens: number; output_tokens: number }; throws?: boolean };
+type Reply = { text?: string; stop?: string; usage?: { input_tokens: number; output_tokens: number }; throws?: boolean | { status: number; error: unknown } };
 
 /** A model client that answers from a script and records every request it was sent. */
 export function fakeModel(replies: Reply[]): ModelClient & { sent: Record<string, unknown>[] } {
@@ -50,7 +50,7 @@ export function fakeModel(replies: Reply[]): ModelClient & { sent: Record<string
       create(params) {
         sent.push(params);
         const r = replies[Math.min(sent.length - 1, replies.length - 1)];
-        if (r.throws) return Promise.reject(new Error('network'));
+        if (r.throws) return Promise.reject(r.throws === true ? new Error('network') : Object.assign(new Error('api'), r.throws));
         return Promise.resolve({
           content: r.text === undefined ? [] : [{ type: 'text', text: r.text }],
           stop_reason: r.stop ?? 'end_turn',

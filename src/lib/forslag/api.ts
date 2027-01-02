@@ -15,7 +15,11 @@ export function createForslagApi(getClient: () => Promise<SupabaseClient<Databas
     const c = await getClient();
     const { data, error } = await c.functions.invoke('feature-chat', { body: { messages, app } });
     if (error) {
-      const status = (error as { context?: { status?: number } }).context?.status;
+      const res = (error as { context?: Response }).context;
+      const status = res?.status;
+      const code = await res?.json?.().then((b: { error?: string }) => b.error, () => undefined);
+      if (code === 'ai_credit') throw new Error('Der er ikke flere penge på kontoen hos Claude. Fyld op i Claude Console.');
+      if (code === 'ai_key') throw new Error('Nøglen til Claude virker ikke længere. Den skal skiftes i Supabase.');
       if (status === 429) throw new Error('Du har spurgt mange gange på kort tid. Prøv igen om lidt.');
       if (status === 503) throw new Error('Chatten er ikke sat op endnu.');
       throw new Error('Chatten svarer ikke lige nu. Prøv igen om lidt.');

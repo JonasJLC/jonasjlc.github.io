@@ -110,6 +110,8 @@ export function buildCandidates(a: Args): Built {
 export function suggestErrorMessage(code: string | undefined): string {
   switch (code) {
     case 'rate_limited': return 'I har brugt dagens forslag. Prøv igen i morgen, eller vælg selv.';
+    case 'ai_credit': return 'Der er ikke flere penge på kontoen hos Claude. Fyld op i Claude Console. Vælg selv imens.';
+    case 'ai_key': return 'Nøglen til Claude virker ikke længere. Den skal skiftes i Supabase. Vælg selv imens.';
     case 'budget_exceeded': return 'Månedens AI-budget er brugt. Vælg selv i mellemtiden.';
     case 'unauthorized': case 'forbidden': return 'Log ind igen og prøv igen.';
     case 'not_configured': return 'Forslag er ikke sat op endnu. Vælg selv.';

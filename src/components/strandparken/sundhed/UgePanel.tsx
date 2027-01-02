@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { targetsFor } from '../lib/budget/model';
 import { useCalendar } from '../lib/calendar/use-calendar';
 import type { CalEvent } from '../lib/calendar/model';
+import { clock } from '../lib/clock';
 import { coach, type Facts } from '../lib/coach/model';
+import { byUse, goToMeal } from '../lib/food/goto';
 import { dayTotals, portionOf, weekFor, type Food, type Meal } from '../lib/food/model';
 import { dayLeft, foodMap, isShared, linesFor, perPerson, suggestPortions } from '../lib/food/recipe';
 import type { Habit } from '../lib/habits/model';
@@ -20,21 +22,20 @@ import { habitPercent, suggestReservations, timeline, weightChange } from '../li
 import { DAYS_BACK, useUge, weekData, type Uge } from '../lib/uge/use-uge';
 import { SegmentedControl } from '../ui/segmented-control';
 import { goalsIn, toConfirm, trainingDay, trainingWeek, type Watch } from '../lib/training/model';
+import { CoachCard } from './CoachCard';
 import { DagView, type DayHabit } from './DagView';
 import { DinnerSheet, type Dinner } from './DinnerSheet';
 import { LogSheet } from './LogSheet';
-import { UgeView } from './UgeView';
-
-const clock = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+import { ShareCard, SuggestCard, UgeView } from './UgeView';
 
 type Props = {
   householdId: string | null; me: Person; person: Person; onPerson: (p: Person) => void;
-  /** The day to show in detail; null shows the week. */
+  /** The day to show; null shows the week. */
   day: IsoDate | null;
   habits: ReturnType<typeof useHabits>;
 };
 
-/** Sundhed › Ugen and a day's details (ADR-13), for either person. */
+/** Sundhed › Dagen and its week (ADR-13, ADR-21), for either person. */
 export function UgePanel({ householdId, me, person, onPerson, day, habits }: Props) {
   const today = todayIso();
   const uge = useUge(householdId, person, me, today);
@@ -133,7 +134,7 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
     const share = dish && day && dish.missing.length === 0 && dish.nutrition.kcal > 0 ? suggestPortions(servings * 100, servings * dish.nutrition.kcal, [{ person, day }], servings)[person] / 100 : null;
     return {
       today, now, pause: pause ? 'on' : justBack(data.pauses, today) ? 'back' : null, daysOff: weekDays(mondayOf(today)).filter((d) => pauseOn(data.pauses, d)),
-      budget: week && day && ordinary !== null ? { day: day.budget, left: day.left, normal: ordinary, tomorrow: pauseOn(data.pauses, tomorrow) ? null : mondayOf(tomorrow) === tomorrow ? ordinary : weekFor(week, tomorrow).days.find((d) => d.date === tomorrow)!.budget } : null,
+      budget: week && day && ordinary !== null ? { day: day.budget, left: day.left, normal: ordinary, tomorrow: pauseOn(data.pauses, tomorrow) ? null : weekFor(week, tomorrow).days.find((d) => d.date === tomorrow)!.budget } : null,
       adjusted: week?.goal.adjustedOn === today && week.goal.adjustStep ? { step: week.goal.adjustStep } : null,
       lastWeek: before && last >= firstMonday && !before.days.some((d) => d.paused) ? {
         eaten: before.days.reduce((s, d) => s + (d.eaten ?? 0), 0), total: before.total, logged: before.days.filter((d) => d.eaten !== null).length,
@@ -150,17 +151,22 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
   // It speaks to the person themselves, so the other's page has none.
   const known = isOwner ? facts() : null;
   const message = known && coach(known);
+  // The card above has what is said now; the timeline keeps what was said in the morning.
   const said = () => {
-    if (!known) return [];
-    const first = now >= '05:00' ? coach({ ...known, now: '07:00' }) : null;
-    const fromMorning = first && ['welcome', 'adjusted', 'monday', 'morning'].includes(first.key) ? first : null;
-    return [...(fromMorning ? [{ time: '07:00', text: fromMorning.text }] : []), ...(message && message.key !== fromMorning?.key && message.key !== 'morning' ? [{ time: now, text: message.text }] : [])];
+    const first = known && now >= '05:00' ? coach({ ...known, now: '07:00' }) : null;
+    return first && ['welcome', 'adjusted', 'monday', 'morning'].includes(first.key) && first.key !== message?.key ? [{ time: '07:00', text: first.text }] : [];
   };
+
+  const suggestions = isOwner && week ? suggestReservations(events, titles, data.reservations, today).filter((r) => !pauseOn(data.pauses, r.date)) : [];
+  const goTo = isOwner ? byUse(data.favorites, data.meals).slice(0, 8) : [];
 
   const dayView = (date: IsoDate) => {
     // A day gone by is seen from that day, a coming day from today.
     const off = pauseOn(data.pauses, date);
-    const budget = week && !off ? weekFor(week, date, date < today ? date : today).days.find((d) => d.date === date)!.budget : null;
+    const plan = week && weekFor(week, date, today);
+    const budget = plan && !off ? plan.days.find((d) => d.date === date)!.budget : null;
+    const strip = weekDays(mondayOf(date)).map((d) => ({ date: d, eaten: dayTotals(data.meals, person, d)?.kcal ?? null, budget: plan?.days.find((x) => x.date === d) ?? null }));
+    const isToday = date === today;
     const own = all.habits.filter((h) => (h.owner === key || h.owner === 'both') && (dayCounts([h], all.completions, date, today)?.total ?? 0) > 0);
     const chips = own.map((h): DayHabit => {
       const done = all.completions.some((c) => c.habitId === h.id && c.date === date);
@@ -170,11 +176,19 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
     const training = trainingDay(date, booked, data.titles, watch, data.manual);
     return (
       <DagView
-        date={date} today={today} firstDate={firstDate} person={person} isOwner={isOwner} eaten={dayTotals(data.meals, person, date)}
-        budget={budget} pause={off} protein={week && !off ? targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein : null} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
+        date={date} today={today} person={person} isOwner={isOwner} eaten={dayTotals(data.meals, person, date)}
+        budget={budget} normal={week && !off ? targetsFor(week.profile, week.goal, week.weightKg, today).day : null} strip={strip} pause={off} protein={week && !off ? targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein : null} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
         entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: titles[date] ?? null, training: training.planned, coach: date === today ? said() : [] })} habits={chips}
         reservation={data.reservations.find((r) => r.date === date) ?? null} onReserve={actions.reserve} onLog={() => log(date)} onMeal={(meal) => openMeal(date, meal)}
         training={date > today || hidesTraining ? null : training} onTrain={isOwner ? (type, on) => void actions.train({ date, type }, on) : null}
+        goTo={goTo} onGoTo={(f) => void actions.save(goToMeal(f, { id: crypto.randomUUID(), person, date, time: clock() }))}
+        notes={isToday && isOwner && (
+          <>
+            {message && <CoachCard message={message} />}
+            {suggestions[0] && <SuggestCard suggestion={suggestions[0]} onReserve={(r) => void actions.reserve(r)} />}
+          </>
+        )}
+        after={isToday && isOwner && data.shares === null && <ShareCard other={people[me === 'jonas' ? 'camilla' : 'jonas'].name} onShare={(on) => void actions.share(on)} />}
         onDinner={isOwner && date === today && planned(date) ? () => cook(planned(date)!, date, 'dinner', clock()) : null}
       />
     );
@@ -189,9 +203,9 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
         <UgeView
           today={today} person={person} isOwner={isOwner} monday={monday} onMonday={setMonday} firstMonday={firstMonday}
           week={week && weekFor(week, monday, today)} habits={key && habitPercent(all.habits, all.completions, key, monday, until, data.pauses)} weight={weightChange(data.weights, until)}
-          reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, titles, data.reservations, today).filter((r) => !pauseOn(data.pauses, r.date)) : []}
-          onReserve={(r) => void actions.reserve(r)} onLog={() => log(today)} askToShare={isOwner && data.shares === null} onShare={(on) => void actions.share(on)}
-          coach={message} training={trainingFrom(monday, today)} pause={pause} ask={pause ? null : toConfirm(booked, data.titles, today)} onAnswer={(title, type) => void actions.nameTraining(title, type)}
+          reservations={data.reservations} suggestions={suggestions}
+          onReserve={(r) => void actions.reserve(r)}
+          training={trainingFrom(monday, today)} ask={pause ? null : toConfirm(booked, data.titles, today)} onAnswer={(title, type) => void actions.nameTraining(title, type)}
           hiddenActive={!isOwner && hiddenActive}
         />
       )}

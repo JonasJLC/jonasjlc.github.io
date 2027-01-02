@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hrefFor, labels, legacyAlias, listerHref, listerSegment, madplanDay, madplanDayHref, parseHash, queryOf, subPath, views } from '../src/components/strandparken/lib/routes.ts';
+import { isUge, parseSundhedPath, sundhedDay, hrefFor, labels, legacyAlias, listerHref, listerSegment, madplanDay, madplanDayHref, parseHash, queryOf, subPath, views } from '../src/components/strandparken/lib/routes.ts';
 
 test('the five views, in bottom-bar order', () => {
   assert.deepEqual([...views], ['hjem', 'madplan', 'lister', 'sundhed', 'opskrifter']);
@@ -96,4 +96,10 @@ test('#madplan/<date>/dag names the day whose sheet opens (idea 6)', () => {
   assert.equal(madplanDay([]), null);
   assert.equal(madplanDay(['2026-02-30', 'dag']), null);
   assert.equal(madplanDay(['i-morgen', 'dag']), null);
+});
+
+test('Sundhed opens on the day, and #sundhed/uge is the week', () => {
+  assert.deepEqual([isUge([]), sundhedDay([]), parseSundhedPath([]).tab], [false, null, 'uge']);
+  assert.equal(isUge(subPath('#sundhed/uge/jonas')), true);
+  assert.equal(parseSundhedPath(['uge', 'jonas']).person, 'jonas');
 });

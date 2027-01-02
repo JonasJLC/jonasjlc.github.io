@@ -102,7 +102,13 @@ export const sundhedUgeHref = (person?: Person) => (person ? `#sundhed/uge/${per
 export const sundhedFremskridtHref = (person?: Person) => `#sundhed/fremskridt${person ? `/${person}` : ''}`;
 export const isFremskridt = (path: readonly string[]) => path[0] === 'fremskridt';
 
-/** The day the Sundhed sub-path opens, or null. */
+/** `#sundhed/uge`: the seven days together. Sundhed itself opens on today. */
+export const isUge = (path: readonly string[]) => path[0] === 'uge';
+
+/** `#opskrifter/go-to`: meals with known kcal a portion. */
+export const goToHref = '#opskrifter/go-to';
+
+/** The day the Sundhed sub-path names, or null. */
 export const sundhedDay = (path: readonly string[]): IsoDate | null => (path[0] === 'dag' && isIsoDate(path[1] ?? '') ? path[1] : null);
 
 /** `#sundhed/data/camilla` gives `{ tab: 'data', person: 'camilla' }`. `person: null` means the signed-in person; unknown tabs open Ugen. */

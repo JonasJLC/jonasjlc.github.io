@@ -4,7 +4,7 @@ import { emptyForm, fromOldGoal, readForm, toForm } from '../src/components/stra
 import { currentWeight, expectedActive, planWeek, targetsFor, validate, type DayInput, type Goal, type Profile, type WeekRules } from '../src/components/strandparken/lib/budget/model.ts';
 
 const TODAY = '2027-01-14'; // a Thursday
-const [MON, TUE, WED, THU, FRI, SAT, SUN] = ['11', '12', '13', '14', '15', '16', '17'].map((d) => `2027-01-${d}`);
+const [MON, , WED, THU, , SAT, SUN] = ['11', '12', '13', '14', '15', '16', '17'].map((d) => `2027-01-${d}`);
 const training = { strength: 2, cardio: 2, mobility: 0 };
 const profile: Profile = { sex: 'female', birthYear: 1992, heightCm: 168, activity: 'light', minKcal: null, ceilingPct: 25, activePct: 50 };
 const goal: Goal = { startKg: 75, targetKg: 70, paceKg: 0.5, startDate: MON, training };
@@ -51,53 +51,24 @@ test('currentWeight: 7-day mean, else the newest, else the start', () => {
   assert.equal(currentWeight([], goal, TODAY), 75);
 });
 
-const rules: WeekRules = { day: 1800, min: 1200, ceilingPct: 25, activePct: 50, expectedActive: 300 };
-const week = (inputs: Record<string, DayInput>, today = TODAY, r = rules) => planWeek(r, inputs, today);
+const rules: WeekRules = { day: 1800, min: 1200 };
+const week = (inputs: Record<string, DayInput>, today = TODAY) => planWeek(rules, inputs, today);
 
-test('planWeek: what is left is shared between the days that are left', () => {
-  const w = week({ [MON]: { eaten: 2000 }, [TUE]: { eaten: 1900 }, [WED]: { eaten: 1900 }, [THU]: { eaten: 900 } });
-  assert.equal(w.total, 12600);
-  assert.equal(w.left, 12600 - 6700);
-  const share = (12600 - 5800) / 4;
-  assert.deepEqual(w.days.slice(3).map((d) => d.budget), [share, share, share, share]);
-  assert.equal(w.leftToday, share - 900, 'eating today does not move the budget of today');
+test('planWeek: every day has the goal, whatever was eaten on the others', () => {
+  const w = week({ [MON]: { eaten: 4000 }, [WED]: { eaten: 39 }, [THU]: { eaten: 900 } });
+  assert.deepEqual(w.days.map((d) => d.budget), Array(7).fill(1800));
+  assert.deepEqual([w.total, w.leftToday], [12600, 900]);
   assert.deepEqual(w.days.map((d) => d.status), ['past', 'past', 'past', 'today', 'coming', 'coming', 'coming']);
+  assert.equal(w.days[1].eaten, null);
 });
 
-test('planWeek: a day nobody logged is an ordinary day, not an empty one', () => {
-  const w = week({});
-  assert.equal(w.left, 1800 * 4);
-  assert.equal(w.days[3].budget, 1800);
-  assert.equal(w.days[0].eaten, null);
-});
-
-test('planWeek: a reservation moves kcal to its day and keeps the week', () => {
-  const w = week({ [SAT]: { eaten: null, reserved: 400 } });
-  assert.deepEqual(w.days.slice(3).map((d) => d.budget), [1700, 1700, 2100, 1700]);
-  assert.equal(w.days.slice(3).reduce((s, d) => s + d.budget, 0), 7200);
-  assert.equal(w.days[5].reserved, 400);
-});
-
-test('planWeek: minimum and ceiling hold the share', () => {
-  const over = week({ [MON]: { eaten: 4000 }, [TUE]: { eaten: 4000 }, [WED]: { eaten: 3000 } });
-  assert.deepEqual([over.days[3].budget, over.days[3].clamped], [1200, 'min']);
-  const under = week({ [MON]: { eaten: 500 }, [TUE]: { eaten: 500 }, [WED]: { eaten: 500 } });
-  assert.deepEqual([under.days[3].budget, under.days[3].clamped], [2250, 'max']);
-  assert.ok(week({ [MON]: { eaten: 9000 }, [TUE]: { eaten: 9000 } }).left < 0, 'an overrun is shown, not hidden');
-});
-
-test('planWeek: Monday starts over and Sunday is the last share', () => {
-  assert.equal(week({ [SUN]: { eaten: 9000 } }, '2027-01-18').days[0].budget, 1800);
-  assert.equal(week({ [MON]: { eaten: 1800 } }, SUN).days[6].budget, 1800);
-});
-
-test('planWeek: only part of the activity beyond the expected counts', () => {
-  const base = { [MON]: { eaten: 1800, active: 700 }, [TUE]: { eaten: 1800, active: 100 }, [WED]: { eaten: 1800, active: 300 } };
-  const w = week({ ...base, [THU]: { eaten: null, active: 50 } });
-  assert.equal(w.credit, 100, '400 over, 200 under, and a quiet morning does not count against today');
-  assert.equal(w.days[4].budget, 1825);
-  assert.equal(week({ [MON]: { eaten: 1800, active: 0 } }).credit, 0, 'a quiet week never costs anything');
-  assert.equal(week(base, TODAY, { ...rules, activePct: 0 }).credit, 0);
+test('planWeek: kcal set aside come from the other days, and the week stays the same', () => {
+  const w = week({ [SAT]: { eaten: null, reserved: 600 } });
+  assert.deepEqual(w.days.map((d) => d.budget), [1700, 1700, 1700, 1700, 1700, 2400, 1700]);
+  assert.equal(w.days.reduce((s, d) => s + d.budget, 0), w.total);
+  assert.equal(w.days[5].reserved, 600);
+  // Never below the minimum.
+  assert.equal(week({ [SAT]: { eaten: null, reserved: 3000 }, [SUN]: { eaten: null, reserved: 3000 } }).days[3].budget, 1200);
 });
 
 test('expectedActive: nothing for a sedentary profile', () => {

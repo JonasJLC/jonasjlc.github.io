@@ -31,7 +31,7 @@ export function weightSeries(weights: readonly Weight[], from: IsoDate, today: I
 
 export type WeekResult = {
   monday: IsoDate;
-  /** Null without a goal or with too few logged days. `eaten` counts a day without a log as an ordinary day, as Ugen does. */
+  /** Null without a goal or with too few logged days. `eaten` counts a day without a log as an ordinary day. */
   budget: { eaten: number; total: number; kept: boolean } | null;
   training: { type: TrainingType; done: number; goal: number }[];
   habits: number | null;
@@ -67,5 +67,6 @@ function budgetOf(week: WeekData | null, weights: readonly Weight[], monday: Iso
   if (logged < Math.ceil(days * ENOUGH)) return null;
   const gaining = week.goal.targetKg > week.goal.startKg;
   // Someone who wants to gain keeps the budget by eating enough.
-  return { eaten: plan.total - plan.left, total: plan.total, kept: gaining ? plan.left <= plan.total * MARGIN : plan.left >= -plan.total * MARGIN };
+  const eaten = plan.days.reduce((s, d) => s + (d.paused ? 0 : d.eaten ?? plan.total / days), 0);
+  return { eaten, total: plan.total, kept: gaining ? eaten >= plan.total * (1 - MARGIN) : eaten <= plan.total * (1 + MARGIN) };
 }

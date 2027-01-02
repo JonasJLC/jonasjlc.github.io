@@ -11,12 +11,15 @@ import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { Sheet, SheetContent, SheetHeader, SheetTrigger } from '../ui/sheet';
 import { RecipeActionBar } from './RecipeActionBar';
+import { saveFavorite } from '../lib/food/repo';
+import type { Item } from '../lib/food/model';
+import type { Person } from '../lib/people';
 import { RecipeNutrition } from './RecipeNutrition';
 import { RecipePrice } from './RecipePrice';
 import { Stepper } from '../ui/stepper';
 import { notify } from '../ui/toast';
 
-type Props = { householdId: string | null; recipe: Recipe; /** Every recipe, so a food chosen for an ingredient goes for all of them. */ recipes: readonly Recipe[]; category: string | null; photo?: string; /** The photo is still being fetched (Idé 1). */ pending?: boolean; onChanged: () => Promise<void>; favorite?: boolean; onToggleFavorite?: () => void };
+type Props = { householdId: string | null; person: Person; recipe: Recipe; /** Every recipe, so a food chosen for an ingredient goes for all of them. */ recipes: readonly Recipe[]; category: string | null; photo?: string; /** The photo is still being fetched (Idé 1). */ pending?: boolean; onChanged: () => Promise<void>; favorite?: boolean; onToggleFavorite?: () => void };
 
 const heroButton = 'sp-button-sm inline-flex min-h-sp-target items-center rounded-sp-pill bg-sp-surface px-3.5 text-sp-ink shadow-sp-float active:bg-sp-track';
 
@@ -31,11 +34,14 @@ function Stat({ icon, label, value }: { icon: typeof Clock; label: string; value
 }
 
 /** One recipe (UI spec §5.11): photo, overlapping sheet, persons stepper that scales the amounts, ingredients and steps. */
-export function RecipeDetail({ householdId, recipe, recipes, category, photo, pending = false, onChanged, favorite = false, onToggleFavorite }: Props) {
+export function RecipeDetail({ householdId, person, recipe, recipes, category, photo, pending = false, onChanged, favorite = false, onToggleFavorite }: Props) {
   const [persons, setPersons] = useState(recipe.base_servings);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const canEditPhoto = !!householdId && !recipe.archived_at;
+  const saveGoTo = async (items: Item[]) => {
+    try { await saveFavorite(householdId!, person, recipe.title, items); notify('Gemt under Opskrifter › Go-to.'); return true; } catch { notify('Det lykkedes ikke. Prøv igen.'); return false; }
+  };
 
   /** Skift billede: a photo from the library or the camera replaces the current one (1600 px plus a thumbnail). */
   const replacePhoto = async (file: File) => {
@@ -147,7 +153,7 @@ export function RecipeDetail({ householdId, recipe, recipes, category, photo, pe
         </div>
 
         <Stepper value={persons} onChange={setPersons} />
-        <RecipeNutrition recipe={recipe} onLink={canEditPhoto ? link : null} />
+        <RecipeNutrition recipe={recipe} onLink={canEditPhoto ? link : null} onGoTo={canEditPhoto ? saveGoTo : null} />
         <RecipePrice recipe={recipe} persons={persons} />
 
         <SegmentedControl aria-label="Visning" defaultValue="ingredienser" options={[{ value: 'ingredienser', label: 'Ingredienser' }, { value: 'fremgang', label: 'Fremgangsmåde' }]}>

@@ -69,6 +69,12 @@ export async function saveFavorite(householdId: string, person: Person, name: st
   return { id, name, items: [...items] };
 }
 
+export async function updateFavorite({ id, name, items }: Favorite): Promise<void> {
+  const c = await getClient();
+  const { error } = await c.from('sp_food_favorites').update({ name, items: items.map((i) => ({ ...i })) }).eq('id', id);
+  if (error) throw error;
+}
+
 export async function deleteFavorite(id: string): Promise<void> {
   const c = await getClient();
   const { error } = await c.from('sp_food_favorites').delete().eq('id', id);

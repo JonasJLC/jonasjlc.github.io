@@ -5,6 +5,7 @@
 // Secrets (never commit): supabase secrets set ANTHROPIC_API_KEY=...
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are injected by the platform.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { modelError } from '../_shared/model-error.ts';
 import { MAX_FOLLOWUPS, parseApp, shapeReply, systemFor, toolsFor, validMessages } from './logic.ts';
 
 const MODEL = Deno.env.get('FEATURE_CHAT_MODEL') ?? 'claude-haiku-5-5';
@@ -94,7 +95,7 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'upstream' }, 502, origin);
   }
-  if (!res.ok) return json({ error: 'upstream' }, 502, origin);
+  if (!res.ok) return json({ error: modelError('feature-chat', res.status, await res.json().catch(() => null)) }, 502, origin);
 
   const out = await res.json();
   const call = (out.content ?? []).find((b: { type: string }) => b.type === 'tool_use');

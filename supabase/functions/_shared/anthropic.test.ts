@@ -83,6 +83,21 @@ Deno.test('a network failure is 502 upstream and logged with zero cost', async (
   assert.deepEqual([usage.rows[0].ok, usage.rows[0].error, usage.rows[0].cost_dkk], [false, 'upstream', 0]);
 });
 
+Deno.test('a dead key and an empty account are told apart, and logged', async () => {
+  const body = (type: string, message: string) => ({ type: 'error', error: { type, message } });
+  for (const [throws, code] of [
+    [{ status: 401, error: body('authentication_error', 'invalid x-api-key') }, 'ai_key'],
+    [{ status: 400, error: body('invalid_request_error', 'Your credit balance is too low to access the Anthropic API.') }, 'ai_credit'],
+    [{ status: 402, error: body('billing_error', '') }, 'ai_credit'],
+    [{ status: 400, error: body('invalid_request_error', 'max_tokens') }, 'upstream'],
+    [{ status: 529, error: null }, 'upstream'],
+  ] as const) {
+    const usage = fakeUsage();
+    assert.equal(await fail(callModel({ ...base, caller: fakeCaller(usage) }, { client: fakeModel([{ throws }]), limits })), `502 ${code}`);
+    assert.equal(usage.rows[0].error, code);
+  }
+});
+
 Deno.test('over the daily limit or the monthly cap: refused before any call is sent', async () => {
   for (const [state, expected] of [
     [{ callsToday: 60, monthCostDkk: 0 }, '429 rate_limited'],

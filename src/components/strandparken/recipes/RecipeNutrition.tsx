@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { num } from '../lib/budget/form';
-import type { Food } from '../lib/food/model';
-import { foodMap, isMissing, linesFor, NOT_COUNTED, perPerson, type Line } from '../lib/food/recipe';
+import { scaled } from '../lib/food/goto';
+import type { Food, Item } from '../lib/food/model';
+import { foodMap, isMissing, itemsFrom, linesFor, NOT_COUNTED, perPerson, type Line } from '../lib/food/recipe';
 import { loadFoods } from '../lib/food/repo';
 import type { Recipe } from '../lib/recipes/model';
 import { formatQuantity } from '../lib/recipes/scale';
@@ -16,15 +17,18 @@ type Props = {
   recipe: Recipe;
   /** Saves which food an ingredient is; returns false after telling the person that it failed. Null when it cannot be changed. */
   onLink: ((ingredientId: string, foodRef: string | null, foodG: number | null) => Promise<boolean>) | null;
+  /** Saves one portion as a go-to meal; returns false after telling the person that it failed. Null or left out: not offered. */
+  onGoTo?: ((portion: Item[]) => Promise<boolean>) | null;
   /** The demo passes its own; the app reads Frida. */
   foodsFrom?: () => Promise<Food[]>;
 };
 
 /** Kcal and macros per person, worked out from the ingredients, and a sheet that shows and changes what each one is counted as. */
-export function RecipeNutrition({ recipe, onLink, foodsFrom = loadFoods }: Props) {
+export function RecipeNutrition({ recipe, onLink, onGoTo = null, foodsFrom = loadFoods }: Props) {
   const foods = useFoods(foodsFrom);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [saved, setSaved] = useState<'no' | 'busy' | 'yes'>('no');
   const lines = useMemo(() => (Array.isArray(foods) ? linesFor(recipe, recipe.base_servings, foodMap(foods)) : null), [foods, recipe]);
   if (!lines || lines.length === 0) return null; // nothing to say yet, or the food list could not be fetched
   const { nutrition: n, missing } = perPerson(lines, recipe.base_servings);
@@ -37,6 +41,9 @@ export function RecipeNutrition({ recipe, onLink, foodsFrom = loadFoods }: Props
         </span>
         <Icon icon={ChevronRight} className="shrink-0 text-sp-muted" />
       </button>
+      {onGoTo && n.kcal > 0 && missing.length === 0 && (
+        <Button variant="outline" className="self-start" disabled={saved !== 'no'} onClick={() => { setSaved('busy'); void onGoTo(scaled(itemsFrom(lines), 1 / recipe.base_servings)).then((ok) => setSaved(ok ? 'yes' : 'no')); }}>{saved === 'yes' ? 'Gemt som go-to' : 'Gem 1 portion som go-to'}</Button>
+      )}
       <Sheet open={open} onOpenChange={(o) => { setOpen(o); setEditing(null); }}>
         <SheetContent>
           <SheetHeader title="Næringsindhold" eyebrow={`Hele opskriften til ${recipe.base_servings} personer. ${onLink ? 'Tryk på en ingrediens for at ændre den.' : ''}`} />
