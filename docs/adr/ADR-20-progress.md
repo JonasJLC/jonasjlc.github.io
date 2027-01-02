@@ -1,6 +1,6 @@
 # ADR-20: Fremskridt
 
-Status: proposed, 2027-01-01, for section 2.6 of the specification. Builds on ADR-11 (budget), ADR-13 (Ugen), ADR-15 (training) and ADR-19 (pauses).
+Status: accepted, 2027-01-01, for section 2.6 of the specification. Builds on ADR-11 (budget), ADR-13 (Ugen), ADR-15 (training) and ADR-19 (pauses).
 
 ## Decisions
 
