@@ -98,6 +98,10 @@ const isPerson = (s: string | undefined): s is Person => s === 'camilla' || s ==
 export const sundhedDagHref = (date: IsoDate, person?: Person) => `#sundhed/dag/${date}${person ? `/${person}` : ''}`;
 export const sundhedUgeHref = (person?: Person) => (person ? `#sundhed/uge/${person}` : '#sundhed/uge');
 
+/** `#sundhed/fremskridt/jonas`: the weight and the finished weeks, which also belong to Ugen. */
+export const sundhedFremskridtHref = (person?: Person) => `#sundhed/fremskridt${person ? `/${person}` : ''}`;
+export const isFremskridt = (path: readonly string[]) => path[0] === 'fremskridt';
+
 /** The day the Sundhed sub-path opens, or null. */
 export const sundhedDay = (path: readonly string[]): IsoDate | null => (path[0] === 'dag' && isIsoDate(path[1] ?? '') ? path[1] : null);
 

@@ -8,6 +8,11 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: Fremskridt (1 Jan 2027, ADR-20)
+
+- [ ] Ugen › Se fremskridt: the weight line follows a finger, and the finished weeks match what Ugen shows for them.
+- [ ] The other person's page shows only what they share. Switching person keeps the page, and Back goes to Ugen.
+
 ## Sundhed: pause and holiday (1 Jan 2027, ADR-19)
 
 - [x] Migration `strandparken_pauses` applied to production, then `widget-today` deployed (1 Jan).

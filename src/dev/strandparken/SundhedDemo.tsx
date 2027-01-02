@@ -13,9 +13,11 @@ import { GoalForm } from '../../components/strandparken/sundhed/GoalForm';
 import { UgeContent } from '../../components/strandparken/sundhed/UgePanel';
 import { PauseCard } from '../../components/strandparken/sundhed/PauseCard';
 import type { Pause } from '../../components/strandparken/lib/pause/model';
+import { FremskridtView } from '../../components/strandparken/sundhed/FremskridtView';
+import { weekResults, weightSeries } from '../../components/strandparken/lib/fremskridt/model';
 import { WeightCard } from '../../components/strandparken/sundhed/WeightCard';
 import type { Uge, UgeActions, UgeData } from '../../components/strandparken/lib/uge/use-uge';
-import { sundhedDay } from '../../components/strandparken/lib/routes';
+import { isFremskridt, sundhedDay } from '../../components/strandparken/lib/routes';
 import { addDays } from '../../components/strandparken/lib/madplan/dates';
 import { useRoute } from '../../components/strandparken/lib/use-route';
 import { Begge, type Shared } from '../../components/strandparken/sundhed/overblik/Begge';
@@ -116,6 +118,21 @@ function UgeDemo({ others }: { others: boolean }) {
     state: { status: 'ready' as const, habits: [demoHabit('k', 'Kreatin', 'manual'), demoHabit('v', 'Vitaminer', 'manual'), demoHabit('s', '10.000 skridt', 'automatic')], completions: ticks },
     setDone: async (h: Habit, done: boolean, date = TODAY) => { setTicks((t) => (done ? [...t, { habitId: h.id, date, completedBy: 'b', source: 'manual' }] : t.filter((c) => c.habitId !== h.id || c.date !== date))); return true; },
   };
+  if (isFremskridt(path)) {
+    const back = Array.from({ length: 60 }, (_, i) => addDays(TODAY, i - 60));
+    const weights = back.filter((_, i) => i % 3 !== 1).map((date, i) => ({ date, kg: Math.round((77 - i * 0.05 + Math.sin(i * 2) * 0.5) * 10) / 10 }));
+    const week = { profile, goal, weightKg: 75, meals: back.filter((_, i) => i % 9 !== 4).map((d, i) => big(d, 520 + (i % 5) * 25)), person: 'jonas' as const, active: {}, reserved: {}, pauses: data.pauses };
+    const results = weekResults({
+      week, goals: goal.training, watch: {}, manual: back.filter((_, i) => i % 3 === 0).map((date, i) => ({ date, type: i % 2 ? 'strength' as const : 'cardio' as const })), who: 'b', pauses: data.pauses,
+      habits: [demoHabit('k', 'Kreatin', 'manual')], completions: back.filter((_, i) => i % 4 !== 0).map((date) => ({ habitId: 'k', date, completedBy: 'b', source: 'manual' })),
+    }, weights, TODAY);
+    return (
+      <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
+        <h1 className="sp-title-page">Sundhed</h1>
+        <FremskridtView person="jonas" isOwner={!others} target={goal.targetKg} hidesTraining={others} weight={weightSeries(weights, back[0], TODAY)} weeks={results} />
+      </main>
+    );
+  }
   return (
     <main className="mx-auto flex w-full max-w-sp-column flex-col gap-sp-gap px-sp-page-x pt-sp-top-safe pb-sp-bar-clear">
       <h1 className="sp-title-page">Sundhed</h1>

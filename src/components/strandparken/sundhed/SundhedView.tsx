@@ -5,11 +5,12 @@ import type { Habit } from '../lib/habits/model';
 import { availableMetrics } from '../lib/habits/view';
 import { useHealth } from '../lib/health/use-health';
 import { keyFromPerson, people, type Person } from '../lib/people';
-import { parseSundhedPath, sundhedDagHref, sundhedDay, sundhedHref, sundhedTabs, sundhedUgeHref, type SundhedTab, type SundhedWho } from '../lib/routes';
+import { isFremskridt, parseSundhedPath, sundhedDagHref, sundhedDay, sundhedFremskridtHref, sundhedHref, sundhedTabs, sundhedUgeHref, type SundhedTab, type SundhedWho } from '../lib/routes';
 import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { BeggePanel, DataPanel } from './DataPanel';
+import { FremskridtPanel } from './FremskridtPanel';
 import { HabitSheet } from './HabitSheet';
 import { MaalPanel } from './MaalPanel';
 import { UgePanel } from './UgePanel';
@@ -26,9 +27,11 @@ type PanelProps = Props & { viewed: SundhedWho; onPerson: (p: SundhedWho) => voi
 const panels: Partial<Record<SundhedTab, { label: string; panel: (p: PanelProps) => ReactNode; headerAction?: (p: { onNew: () => void }) => ReactNode }>> = {
   uge: {
     label: 'Ugen',
-    panel: ({ householdId, person, viewed, onPerson, path, habits }) => (
+    panel: ({ householdId, person, viewed, onPerson, path, habits }) => (isFremskridt(path) ? (
+      <FremskridtPanel householdId={householdId} me={person} person={viewed === 'begge' ? person : viewed} onPerson={onPerson} habits={habits} />
+    ) : (
       <UgePanel householdId={householdId} me={person} person={viewed === 'begge' ? person : viewed} onPerson={onPerson} day={sundhedDay(path)} habits={habits} />
-    ),
+    )),
   },
   data: {
     label: 'Overblik',
@@ -63,7 +66,7 @@ const available = sundhedTabs.filter((t) => panels[t]);
 const options = available.map((value) => ({ value, label: panels[value]!.label }));
 
 /**
- * Sundhed: title, a header slot (idea 15's `+`), and the panels. The routes are `#sundhed` (Ugen), `#sundhed/dag/<date>/<person>`,
+ * Sundhed: title, a header slot (idea 15's `+`), and the panels. The routes are `#sundhed` (Ugen), `#sundhed/dag/<date>/<person>`, `#sundhed/fremskridt/<person>`,
  * `#sundhed/data/<person>`, `#sundhed/vaner` and `#sundhed/maal`. Switching person uses `replaceState` so Back leaves Sundhed and a refresh keeps the choice.
  */
 export function SundhedView(props: Props) {
@@ -81,11 +84,12 @@ export function SundhedView(props: Props) {
   useEffect(() => setViewed(route.person ?? props.person), [route.person, props.person]);
 
   const day = sundhedDay(props.path);
+  const progress = isFremskridt(props.path);
   // On a day the path below the view matters, so the address really changes; elsewhere it is only rewritten (no scroll).
-  const rewrite = (href: string) => (day ? window.location.replace(href) : history.replaceState(null, '', href));
+  const rewrite = (href: string) => (day || progress ? window.location.replace(href) : history.replaceState(null, '', href));
   const selectPerson = (p: SundhedWho) => {
     const own = p === 'begge' ? undefined : p;
-    rewrite(tab === 'data' ? sundhedHref(p) : day ? sundhedDagHref(day, own) : sundhedUgeHref(own));
+    rewrite(tab === 'data' ? sundhedHref(p) : day ? sundhedDagHref(day, own) : progress ? sundhedFremskridtHref(own) : sundhedUgeHref(own));
     setViewed(p);
   };
   const selectTab = (value: string) => {

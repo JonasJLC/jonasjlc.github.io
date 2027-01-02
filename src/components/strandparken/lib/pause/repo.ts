@@ -4,9 +4,9 @@ import { keyFromPerson, type Person } from '../people';
 import { PAUSE_BACK, pauseReasons, type Pause } from './model';
 
 /** The pauses the loaded weeks can touch, and those to come. */
-export async function loadPauses(person: Person, today: IsoDate): Promise<Pause[]> {
+export async function loadPauses(person: Person, today: IsoDate, back = PAUSE_BACK + 7): Promise<Pause[]> {
   const c = await getClient();
-  const { data, error } = await c.from('sp_pauses').select('id, from_date, to_date, reason').eq('person', keyFromPerson(person)).gte('to_date', addDays(today, -PAUSE_BACK - 7)).order('from_date');
+  const { data, error } = await c.from('sp_pauses').select('id, from_date, to_date, reason').eq('person', keyFromPerson(person)).gte('to_date', addDays(today, -back)).order('from_date');
   if (error) throw error;
   return data.map((r) => ({ id: r.id, from: r.from_date, to: r.to_date, reason: pauseReasons.find((x) => x.value === r.reason)?.value ?? 'other' }));
 }

@@ -5,7 +5,7 @@ import type { DayBudget, WeekPlan } from '../lib/budget/model';
 import { addDays, isoWeek, mondayOf, weekdayLong, type IsoDate } from '../lib/madplan/dates';
 import { pauseEnd, pauseLabel, type Pause } from '../lib/pause/model';
 import { people, type Person } from '../lib/people';
-import { sundhedDagHref } from '../lib/routes';
+import { sundhedDagHref, sundhedFremskridtHref } from '../lib/routes';
 import type { TrainingType } from '../lib/budget/model';
 import type { TitleType, TrainingWeek } from '../lib/training/model';
 import { weekRange, type Reservation } from '../lib/uge/model';
@@ -110,6 +110,8 @@ export function UgeView({ today, person, isOwner, monday, onMonday, firstMonday,
         <Tile label="Vaner">{habits === null ? null : `${habits} %`}</Tile>
         <Tile label="Vægt, 7 dages snit" empty="Kræver vejninger i to uger">{weight === null ? null : signed(weight)}</Tile>
       </div>
+
+      <a href={sundhedFremskridtHref(person)} className="sp-button-sm inline-flex min-h-sp-target items-center gap-1 self-start text-sp-primary">Se fremskridt<Icon icon={ChevronRight} /></a>
 
       {askToShare && (
         <Card className="flex flex-col gap-2">
