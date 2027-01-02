@@ -1,5 +1,7 @@
 # ADR-11: A weekly kcal budget in Sundhed
 
+Changed by ADR-21: how a day gets its budget, the ceiling and the credit for active kcal.
+
 Status: accepted, 2027-01-01, for step 1 (profile, goal, weigh-ins, budget engine). Later steps add meals, the week view, shared
 dinners, training, and the coach. Builds on ADR-06 (health data), ADR-07 (AI) and ADR-10 (insights).
 

@@ -30,10 +30,10 @@ type Props = {
 
 const counts = Array.from({ length: 8 }, (_, n) => n);
 
-/** Body profile, weight goal with a weekly pace, training goals and the fine-tuning of the budget. */
+/** Body profile, weight goal with a weekly pace, training goals and the lowest daily budget. */
 export function GoalForm({ form, onChange, askWeight, error, canSave, saving, onSave }: Props) {
   const set = <K extends keyof PlanForm>(k: K, v: PlanForm[K]) => onChange({ ...form, [k]: v });
-  const field = (k: 'birthYear' | 'height' | 'weight' | 'target' | 'pace' | 'minKcal' | 'ceilingPct' | 'activePct', label: string, placeholder?: string) => (
+  const field = (k: 'birthYear' | 'height' | 'weight' | 'target' | 'pace' | 'minKcal', label: string, placeholder?: string) => (
     <Labelled label={label}>
       <input className={input} inputMode={k === 'birthYear' ? 'numeric' : 'decimal'} autoComplete="off" placeholder={placeholder} value={form[k]} onChange={(e) => set(k, e.target.value)} />
     </Labelled>
@@ -70,9 +70,7 @@ export function GoalForm({ form, onChange, askWeight, error, canSave, saving, on
         <summary className="sp-body-strong min-h-sp-target cursor-pointer content-center">Finjustér budgettet</summary>
         <div className="flex flex-col gap-2 pt-1">
           {field('minKcal', 'Mindst om dagen (kcal)', String(defaults.minKcal[form.sex]))}
-          {field('ceilingPct', 'Højst over en normal dag (%)')}
-          {field('activePct', 'Andel af ekstra aktiv forbrænding, der tæller med (%)')}
-          <p className="sp-caption text-sp-muted">Ure måler ofte for højt, så kun en del tæller med. Dit aktivitetsniveau er allerede regnet ind.</p>
+          <p className="sp-caption text-sp-muted">Budgettet er det samme hver dag. Dit aktivitetsniveau er regnet ind, så ekstra træning lægges ikke til.</p>
         </div>
       </details>
       {error && <p role="status" className="sp-caption text-sp-danger">{error}</p>}

@@ -10,7 +10,7 @@ export type Facts = {
   today: IsoDate;
   /** "15:05", Copenhagen. */
   now: string;
-  /** Null without a goal. `tomorrow`: an ordinary day's share of what is left, seen from tomorrow; null when a pause begins then. */
+  /** Null without a goal. `tomorrow`: tomorrow's budget; null when a pause begins then. */
   budget: { day: number; left: number; tomorrow: number | null; normal: number } | null;
   /** In a pause nothing is said; `back` is the first day after one. */
   pause: 'on' | 'back' | null;
@@ -90,11 +90,10 @@ function dinner({ now, budget, dinner: d, logged }: Facts): Message | null {
   return { key: 'dinner', page: 'dag', text: `Tag ${n} ${d.portions === 1 ? 'portion' : 'portioner'} ${d.title}, ca. ${whole(d.kcal)} kcal. ${left}` };
 }
 
-function over({ today, now, budget }: Facts): Message | null {
+function over({ now, budget }: Facts): Message | null {
   if (!budget || budget.left > -OVER || now < '11:00') return null;
-  const sunday = today === addDays(mondayOf(today), 6);
-  if (budget.tomorrow === null) return { key: 'over', page: 'uge', text: `Du er ${whole(-budget.left)} kcal over i dag. Hold pause fra i morgen, og start forfra bagefter.` };
-  return { key: 'over', page: 'uge', text: `Du er ${whole(-budget.left)} kcal over i dag. ${sunday ? `Ugen starter forfra i morgen med ${whole(budget.normal)} kcal om dagen.` : `Hold dig på ${whole(budget.tomorrow)} kcal i morgen, så passer ugen.`}` };
+  const next = budget.tomorrow === null ? 'Hold pause fra i morgen, og start forfra bagefter.' : `I morgen er budgettet ${whole(budget.tomorrow)} kcal, så fortsæt derfra.`;
+  return { key: 'over', page: 'uge', text: `Du er ${whole(-budget.left)} kcal over i dag. ${next}` };
 }
 
 /** Much left with one meal to go: eating too little is not the plan either. */

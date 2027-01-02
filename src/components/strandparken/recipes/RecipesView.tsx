@@ -10,6 +10,8 @@ import { useIdeas } from '../lib/ideas/use-ideas';
 import { SegmentedControl, SegmentedPanel } from '../ui/segmented-control';
 import { AddRecipeSheet } from './AddRecipeSheet';
 import { peekPendingDraft } from '../lib/recipes/import';
+import { goToHref } from '../lib/routes';
+import type { Person } from '../lib/people';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Chip } from '../ui/chip';
@@ -17,6 +19,7 @@ import { DishImage } from '../ui/dish-image';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { FindRecipes } from './FindRecipes';
+import { GoToPanel } from './GoToPanel';
 import { RecipeDetail } from './RecipeDetail';
 import { RecipeEditor } from './RecipeEditor';
 
@@ -57,15 +60,21 @@ function Skeleton() {
   );
 }
 
-/** Opskrifter: the grid at `#opskrifter`, a recipe at `#opskrifter/<id>`, the editor at `…/<id>/rediger` and `#opskrifter/ny`. */
-export function RecipesView({ path, householdId }: { path: string[]; householdId: string | null }) {
+/** Opskrifter: the grid at `#opskrifter`, a recipe at `#opskrifter/<id>`, the editor at `…/<id>/rediger` and `#opskrifter/ny`, and the go-to meals at `#opskrifter/go-to`. */
+export function RecipesView({ path, householdId, person }: { path: string[]; householdId: string | null; person: Person }) {
   const { state, reload, retry } = useRecipes();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const { favorites, toggleFavorite } = useFavorites(householdId);
   const [query, setQuery] = useState('');
-  const [segment, setSegment] = useState('alle');
+  const goTo = path[0] === 'go-to';
+  const [segment, setSegment] = useState(goTo ? 'go-to' : 'alle');
+  useEffect(() => { if (goTo) setSegment('go-to'); }, [goTo]);
+  const selectSegment = (value: string) => {
+    setSegment(value);
+    history.replaceState(null, '', value === 'go-to' ? goToHref : '#opskrifter');
+  };
   const [adding, setAdding] = useState(false);
   const ideasState = useIdeas();
   const fetching = useRunningPhotoJobs();
@@ -93,7 +102,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
   const ready = state.status === 'ready' ? state : null;
 
   if (first === 'ny' && ready) return <RecipeEditor key={second ?? 'ny'} householdId={householdId} recipe={null} categories={ready.categories} photos={{ ...ready.photos, ...ideasState.photos }} fromIdea={ideasState.ideas.find((i) => i.id === second) ?? null} imported={second === 'importeret' ? peekPendingDraft() : null} onSaved={async () => { await reload(); await ideasState.reload(); }} />;
-  if (first && first !== 'ny') {
+  if (first && first !== 'ny' && !goTo) {
     if (!ready) return state.status === 'error' ? <ErrorBlock onRetry={retry} /> : <Skeleton />;
     const recipe = ready.recipes.find((r) => r.id === first);
     if (!recipe) {
@@ -106,7 +115,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
       );
     }
     if (second === 'rediger') return <RecipeEditor householdId={householdId} recipe={recipe} categories={ready.categories} photos={ready.photos} onSaved={reload} />;
-    return <RecipeDetail key={recipe.id} householdId={householdId} recipe={recipe} recipes={ready.recipes} category={ready.categories.find((c) => c.id === recipe.category_id)?.name ?? null} photo={recipe.image_path ? ready.photos[recipe.image_path] : undefined} pending={fetching.has(recipe.id)} onChanged={reload} favorite={favorites.has(recipe.id)} onToggleFavorite={() => toggleFavorite(recipe.id)} />;
+    return <RecipeDetail key={recipe.id} householdId={householdId} person={person} recipe={recipe} recipes={ready.recipes} category={ready.categories.find((c) => c.id === recipe.category_id)?.name ?? null} photo={recipe.image_path ? ready.photos[recipe.image_path] : undefined} pending={fetching.has(recipe.id)} onChanged={reload} favorite={favorites.has(recipe.id)} onToggleFavorite={() => toggleFavorite(recipe.id)} />;
   }
 
   return (
@@ -118,7 +127,7 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
         </Button>
       </header>
 
-      <SegmentedControl aria-label="Visning" value={segment} onValueChange={setSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'favoritter', label: 'Favoritter' }, { value: 'find', label: 'Find nye' }]}>
+      <SegmentedControl aria-label="Visning" value={segment} onValueChange={selectSegment} options={[{ value: 'alle', label: 'Alle' }, { value: 'favoritter', label: 'Favoritter' }, { value: 'go-to', label: 'Go-to' }, { value: 'find', label: 'Find nye' }]}>
         <SegmentedPanel value="alle" className="flex flex-col gap-sp-gap pt-sp-gap">
         {state.status === 'loading' && <Skeleton />}
         {state.status === 'error' && <ErrorBlock onRetry={retry} />}
@@ -174,6 +183,9 @@ export function RecipesView({ path, householdId }: { path: string[]; householdId
             </ul>
           ))}
           {state.status === 'loading' && <Skeleton />}
+        </SegmentedPanel>
+        <SegmentedPanel value="go-to" className="flex flex-col gap-sp-gap pt-sp-gap">
+          <GoToPanel householdId={householdId} person={person} />
         </SegmentedPanel>
         <SegmentedPanel value="find" className="flex flex-col gap-sp-gap pt-sp-gap">
           {ready && <FindRecipes categories={ready.categories} />}

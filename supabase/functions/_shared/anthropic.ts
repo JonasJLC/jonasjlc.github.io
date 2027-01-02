@@ -8,6 +8,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.8.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.8.0/helpers/zod';
 import type { Caller } from './guard.ts';
 import { HttpError } from './http.ts';
+import { modelError } from './model-error.ts';
 import type { z } from './schema.ts';
 import { assertWithinLimits, estimateCostDkk, limitsFromEnv, type AiLimits } from './usage.ts';
 
@@ -104,9 +105,11 @@ export async function callModel<S extends z.ZodType>(opts: CallOptions<S>, deps:
         messages: [{ role: 'user', content: opts.content }],
         output_config: { effort: opts.effort ?? 'low', format: zodOutputFormat(opts.schema) },
       });
-    } catch {
-      await log(null, false, 'upstream');
-      throw new HttpError(502, 'upstream');
+    } catch (e) {
+      const { status, error } = e as { status?: number; error?: unknown };
+      const code = modelError(opts.fn, status, error);
+      await log(null, false, code);
+      throw new HttpError(502, code);
     }
 
     const usage = {

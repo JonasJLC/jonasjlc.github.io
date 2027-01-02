@@ -1,9 +1,9 @@
-// The budget engine (ADR-11): profile, goal and weight in; the week's and the day's kcal out. Pure functions, no network and
-// no AI. The week is the budget; a day is its share of what is left.
+// The budget engine (ADR-11, ADR-21): profile, goal and weight in; the day's kcal out. Pure functions, no network and no AI.
+// Every day has the goal's number. What was eaten or burned on other days does not change it.
 import { activityLevels, bmr, DINNER_SHARE, KCAL_PER_KG, macrosFor, type Activity, type Macros, type Sex } from '../kalorier/model.ts';
 import { addDays, mondayOf, weekDays, type IsoDate } from '../madplan/dates.ts';
 
-/** Limits and defaults, with their sources in ADR-11. A person can change the last three within `ranges`. */
+/** Limits and defaults, with their sources in ADR-11. */
 export const defaults = {
   /** Least kcal a day, by sex. The person's own minimum can only be higher. */
   minKcal: { female: 1200, male: 1500 } as Record<Sex, number>,
@@ -12,9 +12,9 @@ export const defaults = {
   maxGainPace: 0.5,
   /** A weight goal may not go below this BMI. */
   minBmi: 18.5,
-  /** How far over the normal day a day may go, in percent. */
+  /** Not used since ADR-21; the column stays. */
   ceilingPct: 25,
-  /** The part of extra active kcal that counts, in percent: watches often overestimate. */
+  /** The part of extra active kcal the weekly adjustment (ADR-18) counts as burned, in percent: watches often overestimate. */
   activePct: 50,
 };
 export const ranges = { minKcal: [1200, 4000], ceilingPct: [0, 100], activePct: [0, 100] } as const;
@@ -115,63 +115,39 @@ export function expectedActive(p: Profile, weightKg: number, today: IsoDate): nu
   return bmr({ sex: p.sex, age, heightCm: p.heightCm, weightKg }) * (factorOf(p.activity) - 1.2);
 }
 
-/** What is known about one day. `eaten` null means nothing was logged; `active` null means no watch data. */
-export type DayInput = { eaten: number | null; reserved?: number; active?: number | null; /** In a pause (ADR-19): outside every budget. */ paused?: boolean };
+/** What is known about one day. `eaten` null means nothing was logged. */
+export type DayInput = { eaten: number | null; reserved?: number; /** In a pause (ADR-19): outside every budget. */ paused?: boolean };
 export type DayBudget = {
   date: IsoDate; status: 'past' | 'today' | 'coming';
   eaten: number | null; reserved: number;
   /** What the day may hold, its own reservation included. */
   budget: number;
-  /** The minimum or the ceiling decided the budget. */
-  clamped: 'min' | 'max' | null;
   /** In a pause: no budget, and what was eaten does not count. */
   paused: boolean;
 };
 export type WeekPlan = {
   monday: IsoDate;
-  /** The week's kcal, with the credit for extra activity. With a pause in the week: of the days around today that are not paused. */
+  /** The goal's kcal for the days that are not paused. */
   total: number;
-  credit: number;
-  /** Total minus what has been eaten; a past day without a log counts as an ordinary day. */
-  left: number;
   /** Today's budget minus what has been eaten today. Null outside the current week and in a pause. */
   leftToday: number | null;
   days: DayBudget[];
 };
 
-export type WeekRules = {
-  /** An ordinary day's budget. */
-  day: number; min: number; ceilingPct: number; activePct: number;
-  /** From `expectedActive`. */
-  expectedActive: number;
-};
+/** `day`: an ordinary day's budget. */
+export type WeekRules = { day: number; min: number };
 
 /**
- * The week from Monday to Sunday seen from `today`. A day's budget is what is left of the week, after what was eaten on the
- * days before it and the reservations still to come, shared equally between the days that are left. The minimum and the
- * ceiling hold that share; a reservation is added on top. What has been eaten today does not move today's own budget.
- * A pause splits the week: the days before and after it each have a budget of their own, so the first day back starts afresh.
+ * The week from Monday to Sunday. Every day has the goal's budget, whatever was eaten on the others. Only something a person
+ * chose moves it: kcal set aside for one day are added there and taken equally from the other days, never below the minimum.
+ * A pause splits the week, so they are taken only from the days in a row around the day.
  */
 export function planWeek(rules: WeekRules, inputs: Readonly<Record<IsoDate, DayInput | undefined>>, today: IsoDate, monday: IsoDate = mondayOf(today)): WeekPlan {
   const dates = weekDays(monday);
-  const ceiling = Math.max(rules.min, Math.round(rules.day * (1 + rules.ceilingPct / 100)));
-  const eatenOn = (d: IsoDate) => inputs[d]?.eaten ?? (d < today ? rules.day : 0);
   const reservedOn = (d: IsoDate) => inputs[d]?.reserved ?? 0;
-
-  // Only activity beyond what the activity level already counts gives extra kcal, and quiet days weigh against active
-  // ones. Today counts only once it is past the expected, since the day is not over.
-  const extraUntil = (run: readonly IsoDate[], last: IsoDate) => {
-    const sum = run.filter((d) => d <= last && d <= today).reduce((s, d) => {
-      const active = inputs[d]?.active;
-      if (active === null || active === undefined) return s;
-      const extra = active - rules.expectedActive;
-      return s + (d === today ? Math.max(0, extra) : extra);
-    }, 0);
-    return Math.round((Math.max(0, sum) * rules.activePct) / 100);
-  };
+  const isPaused = (d: IsoDate) => inputs[d]?.paused === true;
 
   /** The unpaused days in a row around a day. */
-  const isPaused = (d: IsoDate) => inputs[d]?.paused === true;
   const runOf = (date: IsoDate): IsoDate[] => {
     const at = dates.indexOf(date);
     let from = at;
@@ -181,32 +157,13 @@ export function planWeek(rules: WeekRules, inputs: Readonly<Record<IsoDate, DayI
     return dates.slice(from, to + 1);
   };
 
-  const shareFrom = (run: readonly IsoDate[], i: number): Pick<DayBudget, 'budget' | 'clamped'> => {
-    const ahead = run.slice(i);
-    const eatenBefore = run.slice(0, i).reduce((s, d) => s + eatenOn(d), 0);
-    const reserved = ahead.reduce((s, d) => s + reservedOn(d), 0);
-    const share = Math.round((rules.day * run.length + extraUntil(run, run[i]) - eatenBefore - reserved) / ahead.length);
-    if (share < rules.min) return { budget: rules.min, clamped: 'min' };
-    if (share > ceiling) return { budget: ceiling, clamped: 'max' };
-    return { budget: share, clamped: null };
-  };
-
-  // Coming days all get the share as it looks from today, so the seven bars agree with each other.
   const days = dates.map((date): DayBudget => {
     const day = { date, status: date < today ? 'past' as const : date === today ? 'today' as const : 'coming' as const, eaten: inputs[date]?.eaten ?? null };
-    if (isPaused(date)) return { ...day, reserved: 0, budget: 0, clamped: null, paused: true };
+    if (isPaused(date)) return { ...day, reserved: 0, budget: 0, paused: true };
     const run = runOf(date);
-    const now = run.findIndex((d) => d >= today);
-    const s = shareFrom(run, now >= 0 ? Math.min(run.indexOf(date), now) : run.indexOf(date));
-    return { ...day, reserved: reservedOn(date), budget: s.budget + reservedOn(date), clamped: s.clamped, paused: false };
+    const given = run.filter((d) => d !== date).reduce((s, d) => s + reservedOn(d) / (run.length - 1), 0);
+    return { ...day, reserved: reservedOn(date), budget: Math.max(rules.min, Math.round(rules.day - given)) + reservedOn(date), paused: false };
   });
   const current = days.find((d) => d.date === today && !d.paused);
-  // What counts: the days around today, or every unpaused day of a week gone by.
-  const counted = current ? runOf(today) : dates.includes(today) ? [] : dates.filter((d) => !isPaused(d));
-  const credit = counted.filter((d) => d === counted.at(-1) || !counted.includes(addDays(d, 1))).reduce((s, last) => s + extraUntil(runOf(last), last), 0);
-  const total = rules.day * counted.length + credit;
-  return {
-    monday, total, credit, left: total - counted.reduce((s, d) => s + eatenOn(d), 0),
-    leftToday: current ? current.budget - (current.eaten ?? 0) : null, days,
-  };
+  return { monday, total: rules.day * days.filter((d) => !d.paused).length, leftToday: current ? current.budget - (current.eaten ?? 0) : null, days };
 }

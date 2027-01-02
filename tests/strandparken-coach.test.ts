@@ -45,8 +45,7 @@ test('before dinner comes the portion, until it is logged', () => {
 test('over the budget, much left, steps and habits, one at a time and in that order', () => {
   const steps = { steps: 2400, stepGoal: 10000 };
   const over = { day: 2000, left: -250, tomorrow: 1890, normal: 2000 };
-  assert.equal(say({ now: '15:00', ...steps, budget: over, habits: ['Kreatin'] }), 'Du er 250 kcal over i dag. Hold dig på 1.890 kcal i morgen, så passer ugen.');
-  assert.match(say({ today: '2027-01-17', budget: over })!, /Ugen starter forfra i morgen med 2\.000 kcal/);
+  assert.equal(say({ now: '15:00', ...steps, budget: over, habits: ['Kreatin'] }), 'Du er 250 kcal over i dag. I morgen er budgettet 1.890 kcal, så fortsæt derfra.');
   assert.equal(say({ now: '15:00', budget: { ...over, left: 1200 } }), '1.200 kcal er tilbage, og kun aftensmaden mangler. Spis et mellemmåltid på ca. 300 kcal nu.');
   assert.equal(say({ now: '15:00', ...steps, habits: ['Kreatin'] }), 'Du er 3.000 skridt bagud. En gåtur på 30 minutter giver ca. 3.000.');
   assert.equal(say({ now: '15:00', steps: 5000, stepGoal: 10000, habits: ['Kreatin', 'Vitaminer'] }), '2 vaner mangler i dag: Kreatin og Vitaminer. Kryds af, når de er klaret.');

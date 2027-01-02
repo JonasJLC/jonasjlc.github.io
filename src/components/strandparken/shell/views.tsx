@@ -160,5 +160,5 @@ export function ViewFor({ view, path, person, householdId }: { view: View; path:
   if (view === 'madplan') return <MadplanView path={path} householdId={householdId} />;
   if (view === 'lister') return <ListerView path={path} householdId={householdId} />;
   if (view === 'sundhed') return <SundhedView path={path} person={person} householdId={householdId} />;
-  return <RecipesView path={path} householdId={householdId} />;
+  return <RecipesView path={path} householdId={householdId} person={person} />;
 }

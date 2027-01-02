@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { planWeek, expectedActive, targetsFor, currentWeight } from '../src/components/strandparken/lib/budget/model.ts';
+import { planWeek, targetsFor, currentWeight } from '../src/components/strandparken/lib/budget/model.ts';
 import { addDays } from '../src/components/strandparken/lib/madplan/dates.ts';
 import { budgetToday } from '../supabase/functions/widget-today/health.ts';
 import { cleanLabel, hashKey, newKey } from '../src/components/strandparken/lib/widget/model.ts';
@@ -196,15 +196,15 @@ test('the widget\'s budget is the app\'s budget', () => {
     const inputs = {}; const meals = []; const daily = []; const reserved = []; const pauses = [];
     if (!rnd(2)) { const from = addDays(monday, rnd(7)); pauses.push({ from_date: from, to_date: addDays(from, rnd(3)) }); }
     for (let d = monday, n = 0; n < 7; n++, d = addDays(d, 1)) {
-      const input = { eaten: null, active: null, paused: pauses.some((p) => p.from_date <= d && d <= p.to_date) };
+      const input = { eaten: null, paused: pauses.some((p) => p.from_date <= d && d <= p.to_date) };
       if (d <= today && rnd(4)) { input.eaten = 400 + rnd(2500); meals.push({ date: d, type: 'lunch', kcal: input.eaten - 100 }, { date: d, type: 'snack', kcal: 100 }); }
-      if (d <= today && rnd(3)) { input.active = rnd(1500); daily.push({ date: d, source: 'garmin', steps: 1, detail: { training: { active_kcal: input.active } } }); }
+      if (d <= today && rnd(3)) { daily.push({ date: d, source: 'garmin', steps: 1, detail: { training: { active_kcal: rnd(1500) } } }); }
       if (!rnd(4)) { input.reserved = 400; reserved.push({ date: d, kcal: 400 }); }
       inputs[d] = input;
     }
     const kg = currentWeight(weights, g, today);
     const t = targetsFor(p, g, kg, today);
-    const app = planWeek({ day: t.day, min: t.min, ceilingPct: p.ceilingPct, activePct: p.activePct, expectedActive: expectedActive(p, kg, today) }, inputs, today, monday);
+    const app = planWeek({ day: t.day, min: t.min }, inputs, today, monday);
     const widget = budgetToday({
       profile: { sex: p.sex, birth_year: p.birthYear, height_cm: p.heightCm, activity: p.activity, min_kcal: p.minKcal, ceiling_pct: p.ceilingPct, active_pct: p.activePct },
       goal: { start_kg: g.startKg, target_kg: g.targetKg, pace_kg: g.paceKg, adjust_kcal: g.adjustKcal }, weights, meals, daily, reserved, pauses,

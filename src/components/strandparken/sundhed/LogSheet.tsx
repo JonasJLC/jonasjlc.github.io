@@ -154,7 +154,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, rec
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="col-span-2" disabled={busy} onClick={() => picker.current?.click()}><Icon icon={Camera} />{reading ? 'Ser på billedet …' : 'Foto'}</Button>
           <Chip selected={tool === 'barcode'} className="gap-2 px-2" onClick={() => setTool(tool === 'barcode' ? null : 'barcode')}><Icon icon={Barcode} />Stregkode</Chip>
-          <Chip selected={tool === 'favorites'} className="gap-2 px-2" onClick={() => setTool(tool === 'favorites' ? null : 'favorites')}><Icon icon={Star} />Favorit</Chip>
+          <Chip selected={tool === 'favorites'} className="gap-2 px-2" onClick={() => setTool(tool === 'favorites' ? null : 'favorites')}><Icon icon={Star} />Go-to</Chip>
           <Button variant="outline" className="px-2" disabled={!yesterday || busy} onClick={() => yesterday && add(itemsEaten(yesterday, person), 'copy', yesterday.title)}><Icon icon={History} />Som i går</Button>
           <Chip selected={tool === 'recipe'} className="gap-2 px-2" disabled={recipes.length === 0 || rows.length > 0} onClick={() => setTool(tool === 'recipe' ? null : 'recipe')}><Icon icon={BookOpen} />Fra opskrift</Chip>
         </div>
@@ -167,7 +167,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, rec
 
         <div className="flex flex-col gap-2">
           <Field label="Søg efter mad" placeholder="Søg efter mad" type="search" autoComplete="off" value={query} aria-controls={listId} onFocus={() => { setSearching(true); setTool(null); }} onChange={(e) => setQuery(e.target.value)} />
-          {foods === 'error' && <p role="alert" className="sp-small text-sp-danger">Fødevarelisten kunne ikke hentes. Favoritter, stregkode og egne tal virker stadig.</p>}
+          {foods === 'error' && <p role="alert" className="sp-small text-sp-danger">Fødevarelisten kunne ikke hentes. Go-to, stregkode og egne tal virker stadig.</p>}
           <div id={listId}>
             {(hits.length > 0 || favoriteHits.length > 0) && (
               <Card className="max-h-72 overflow-y-auto py-0">
@@ -175,7 +175,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, rec
                 <ul>
                   {favoriteHits.map((f) => (
                     <CardRow key={f.id}>
-                      <Hit name={f.name} detail={`Favorit · ${whole(sumItems(f.items).kcal)} kcal`} onClick={() => add(f.items, 'favorite', f.name)} />
+                      <Hit name={f.name} detail={`Go-to · ${whole(sumItems(f.items).kcal)} kcal`} onClick={() => add(f.items, 'favorite', f.name)} />
                     </CardRow>
                   ))}
                   {hits.map((h) => (
@@ -223,7 +223,7 @@ function Body({ date, now, person, meals, favorites, meal, actions, onClose, rec
         </Labelled>
 
         <div className="flex gap-2">
-          <Button variant="outline" disabled={!valid || busy} onClick={() => void favorite()}>Gem som favorit</Button>
+          <Button variant="outline" disabled={!valid || busy} onClick={() => void favorite()}>Gem som go-to</Button>
           <Button className="min-w-0 flex-1" disabled={!valid || busy || !time} onClick={() => void save()}>{meal ? 'Gem' : 'Log måltid'}</Button>
         </div>
         {meal && <Button variant="quiet" disabled={busy} onClick={() => { actions.remove(meal); onClose(); }}><Icon icon={Trash2} />Slet måltidet</Button>}
@@ -254,14 +254,14 @@ function Recipes({ recipes, onPick }: { recipes: readonly Recipe[]; onPick: (r: 
 }
 
 function Favorites({ favorites, busy, onPick, onRemove }: { favorites: readonly Favorite[]; busy: boolean; onPick: (f: Favorite) => void; onRemove: (f: Favorite) => void }) {
-  if (favorites.length === 0) return <p className="sp-small text-sp-muted">Ingen favoritter endnu. Sæt et måltid eller en enkelt vare sammen, og tryk Gem som favorit.</p>;
+  if (favorites.length === 0) return <p className="sp-small text-sp-muted">Ingen go-to-måltider endnu. Sæt en portion sammen, og tryk Gem som go-to, eller skriv tallene under Opskrifter.</p>;
   return (
     <Card className="py-0">
-      <ul aria-label="Favoritter">
+      <ul aria-label="Go-to-måltider">
         {favorites.map((f) => (
           <CardRow key={f.id} className="flex items-center gap-2">
             <div className="min-w-0 flex-1"><Hit name={f.name} detail={`${whole(sumItems(f.items).kcal)} kcal`} onClick={() => onPick(f)} /></div>
-            <Button variant="icon" aria-label={`Slet favoritten ${f.name}`} disabled={busy} onClick={() => onRemove(f)}><Icon icon={Trash2} /></Button>
+            <Button variant="icon" aria-label={`Slet go-to-måltidet ${f.name}`} disabled={busy} onClick={() => onRemove(f)}><Icon icon={Trash2} /></Button>
           </CardRow>
         ))}
       </ul>

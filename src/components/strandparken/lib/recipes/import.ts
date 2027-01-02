@@ -104,6 +104,8 @@ export function importErrorMessage(code: string | undefined): string {
   switch (code) {
     case 'not_a_recipe': return 'Jeg kunne ikke finde en opskrift i det. Prøv med mere tekst eller et tydeligere skærmbillede.';
     case 'rate_limited': return 'I har brugt dagens import. Prøv igen i morgen, eller skriv opskriften selv.';
+    case 'ai_credit': return 'Der er ikke flere penge på kontoen hos Claude. Fyld op i Claude Console. Skriv opskriften selv imens.';
+    case 'ai_key': return 'Nøglen til Claude virker ikke længere. Den skal skiftes i Supabase. Skriv opskriften selv imens.';
     case 'budget_exceeded': return 'Månedens AI-budget er brugt. Skriv opskriften selv i mellemtiden.';
     case 'refused': return 'Det kunne ikke læses som en opskrift.';
     case 'bad_url': return 'Det ligner ikke en side, jeg kan hente. Linket skal begynde med https://.';

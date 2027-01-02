@@ -8,6 +8,19 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: the day first, go-to meals, AI errors (2 Jan 2027, ADR-21)
+
+- [ ] `widget-today`, `meal-photo`, `recipe-import`, `feature-chat`, `meal-suggest` and `meal-plan-macros` deployed. `widget-today` must go out together
+  with the app, or the widget shows another budget than the app.
+- [ ] Sundhed opens on today. The number is the goal's under Mål, also after a day with little logged.
+- [ ] Opskrifter › Go-to: make one, log half a portion, and log one with a tap in Sundhed.
+- [ ] A photo of a meal, a recipe from a screenshot and a Forslag work once the Claude key or account is in order.
+
+## Sundhed: Fremskridt (1 Jan 2027, ADR-20)
+
+- [ ] Ugen › Se fremskridt: the weight line follows a finger, and the finished weeks match what Ugen shows for them.
+- [ ] The other person's page shows only what they share. Switching person keeps the page, and Back goes to Ugen.
+
 ## Sundhed: pause and holiday (1 Jan 2027, ADR-19)
 
 - [x] Migration `strandparken_pauses` applied to production, then `widget-today` deployed (1 Jan).

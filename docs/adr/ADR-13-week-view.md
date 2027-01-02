@@ -1,5 +1,7 @@
 # ADR-13: Ugen and a day's details in Sundhed
 
+Changed by ADR-21: what Sundhed opens on.
+
 Status: accepted, 2027-01-01, for step 3. Builds on ADR-10 (Overblik), ADR-11 (weekly budget) and ADR-12 (food log). Training
 from the calendar and the coach are later steps and get their places here.
 

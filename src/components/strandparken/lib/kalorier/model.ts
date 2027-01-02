@@ -37,6 +37,8 @@ export const planDates = (today: string): string[] => Array.from({ length: 7 }, 
 export function kalorierErrorMessage(code: string | undefined): string {
   switch (code) {
     case 'rate_limited': return 'I har brugt dagens AI-kald. Prøv igen i morgen.';
+    case 'ai_credit': return 'Der er ikke flere penge på kontoen hos Claude. Fyld op i Claude Console.';
+    case 'ai_key': return 'Nøglen til Claude virker ikke længere. Den skal skiftes i Supabase.';
     case 'budget_exceeded': return 'Månedens AI-budget er brugt.';
     case 'unauthorized': case 'forbidden': return 'Log ind igen og prøv igen.';
     case 'not_configured': return 'Madplanen med makroer er ikke sat op endnu.';

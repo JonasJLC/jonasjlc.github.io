@@ -11,34 +11,20 @@ import { habitPercent } from '../src/components/strandparken/lib/uge/model.ts';
 const MONDAY = '2027-01-11';
 const day = (n: number) => addDays(MONDAY, n);
 const pause = (from: string, to: string, id = 'p'): Pause => ({ id, from, to, reason: 'holiday' });
-const rules: WeekRules = { day: 2000, min: 1500, ceilingPct: 25, activePct: 50, expectedActive: 300 };
+const rules: WeekRules = { day: 2000, min: 1500 };
 const week = (pauses: Pause[], eaten: Record<string, number>, today: string) =>
   planWeek(rules, Object.fromEntries(weekDays(MONDAY).map((d): [string, DayInput] => [d, { eaten: eaten[d] ?? null, paused: pauseOn(pauses, d) !== null }])), today, MONDAY);
 
-test('the first day back starts afresh, whatever was eaten before and during the pause', () => {
+test('a pause has no budget, and the days around it keep theirs', () => {
   const w = week([pause(day(1), day(3))], { [day(0)]: 4000, [day(2)]: 5000 }, day(4));
   assert.deepEqual(w.days.map((d) => d.budget), [2000, 0, 0, 0, 2000, 2000, 2000]);
-  assert.deepEqual([w.total, w.left, w.leftToday], [6000, 6000, 2000]);
+  assert.deepEqual([w.total, w.leftToday], [8000, 2000]);
+  assert.equal(week([pause(day(2), day(3))], { [day(0)]: 2100 }, day(2)).leftToday, null);
 });
 
-test('before a pause the days that are left share their own budget', () => {
-  const w = week([pause(day(3), day(9))], { [day(0)]: 2400 }, day(1));
-  assert.deepEqual(w.days.map((d) => d.budget), [2000, 1800, 1800, 0, 0, 0, 0]);
-  assert.deepEqual([w.total, w.left], [6000, 3600]);
-});
-
-test('in a pause there is no budget, and a past week counts its other days', () => {
-  const p = [pause(day(2), day(3))];
-  const inside = week(p, { [day(0)]: 2100 }, day(2));
-  assert.deepEqual([inside.total, inside.left, inside.leftToday], [0, 0, null]);
-  const past = week(p, { [day(0)]: 2100, [day(2)]: 9000 }, day(8));
-  assert.deepEqual([past.total, past.left], [10000, -100]);
-});
-
-test('extra activity counts only in its own part of the week', () => {
-  const inputs = Object.fromEntries(weekDays(MONDAY).map((d): [string, DayInput] => [d, { eaten: null, active: d <= day(4) ? 700 : null, paused: d === day(2) }]));
-  assert.equal(planWeek(rules, inputs, day(4), MONDAY).credit, 400);
-  assert.equal(planWeek(rules, inputs, day(9), MONDAY).credit, 800);
+test('kcal set aside come only from the same side of a pause', () => {
+  const inputs = Object.fromEntries(weekDays(MONDAY).map((d): [string, DayInput] => [d, { eaten: null, paused: d === day(2), reserved: d === day(5) ? 300 : 0 }]));
+  assert.deepEqual(planWeek(rules, inputs, day(4), MONDAY).days.map((d) => d.budget), [2000, 2000, 0, 1900, 1900, 2300, 1900]);
 });
 
 test('a new pause is checked', () => {

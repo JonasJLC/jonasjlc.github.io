@@ -1,7 +1,7 @@
 // The health widget's numbers: kcal left today, steps, habits and the next thing to do. Only the key's own person, and only
 // when the widget asks with `?sundhed`. No model call: watch data never goes to an AI.
 
-export interface ProfileRow { sex: string; birth_year: number; height_cm: number | string; activity: string; min_kcal: number | null; ceiling_pct: number; active_pct: number }
+export interface ProfileRow { sex: string; birth_year: number; height_cm: number | string; activity: string; min_kcal: number | null }
 export interface GoalRow { start_kg: number | string; target_kg: number | string; pace_kg: number | string; adjust_kcal?: number }
 export interface HabitRow { id: string; title: string; tracking: string; frequency: string; per_week_count: number | null; weekdays: number[] | null; rule: unknown }
 export interface DailyRow { date: string; source: string; steps: number | null; detail: unknown }
@@ -48,11 +48,6 @@ const factors: Record<string, number> = { sedentary: 1.2, light: 1.375, moderate
 
 /** The same source for a day as in the app: Oura before Garmin. */
 const inOrder = (rows: readonly DailyRow[], date: string) => rows.filter((r) => r.date === date).sort((a, b) => (a.source === 'oura' ? 0 : 1) - (b.source === 'oura' ? 0 : 1));
-const activeKcal = (r: DailyRow): number | null => {
-  const t = (r.detail as { training?: { active_kcal?: unknown } } | null)?.training;
-  return t ? (typeof t.active_kcal === 'number' ? t.active_kcal : null) : null;
-};
-const hasTraining = (r: DailyRow) => typeof (r.detail as { training?: unknown } | null)?.training === 'object';
 
 const isPaused = (h: Pick<HealthRows, 'pauses'>, d: string) => (h.pauses ?? []).some((p) => p.from_date <= d && d <= p.to_date);
 
@@ -60,7 +55,7 @@ const isPaused = (h: Pick<HealthRows, 'pauses'>, d: string) => (h.pauses ?? []).
  * Today's budget, as `targetsFor` and `planWeek` in src/components/strandparken/lib/budget/model.ts work it out. Deno cannot
  * bundle files from `src/`, so this is a copy of the part for today; tests/strandparken-widget.test.mjs compares the two.
  */
-export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' | 'meals' | 'reserved' | 'daily' | 'pauses'>, today: string): { budget: number; left: number } | null {
+export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' | 'meals' | 'reserved' | 'pauses'>, today: string): { budget: number; left: number } | null {
   const { profile: p, goal: g } = h;
   if (!p || !g || isPaused(h, today)) return null;
   const past = h.weights.filter((w) => w.date <= today).sort((a, b) => b.date.localeCompare(a.date));
@@ -76,27 +71,17 @@ export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' |
   const min = Math.max(male ? 1500 : 1200, p.min_kcal ?? 0);
   const day = Math.max(active ? Math.round(maintenance + (direction * Number(g.pace_kg) * 7700) / 7) : maintenance, min);
 
-  const monday = mondayOf(today);
-  // A pause splits the week, so only the unpaused days in a row around today count.
-  const past7 = Array.from({ length: weekday(today) + 1 }, (_, i) => addDays(monday, i));
-  const dates = past7.slice(past7.findLastIndex((d) => isPaused(h, d)) + 1);
-  const eaten = (d: string) => { const m = h.meals.filter((x) => x.date === d); return m.length ? m.reduce((s, x) => s + Number(x.kcal), 0) : null; };
+  // The goal's number every day. Kcal set aside for another day are taken equally from the days in a row around it (ADR-21).
+  const week = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(today), i));
+  const at = weekday(today);
+  const from = week.slice(0, at).findLastIndex((d) => isPaused(h, d)) + 1;
+  const stop = week.findIndex((d, i) => i > at && isPaused(h, d));
+  const others = week.slice(from, stop < 0 ? 7 : stop).filter((d) => d !== today);
   const reserved = (d: string) => h.reserved.find((r) => r.date === d)?.kcal ?? 0;
-  const expected = rest * (factor - 1.2);
-  const extra = dates.reduce((s, d) => {
-    const row = inOrder(h.daily, d).find(hasTraining);
-    const kcal = row ? activeKcal(row) : null;
-    return kcal === null ? s : s + (d === today ? Math.max(0, kcal - expected) : kcal - expected);
-  }, 0);
-  const credit = Math.round((Math.max(0, extra) * p.active_pct) / 100);
-  const before = dates.slice(0, -1).reduce((s, d) => s + (eaten(d) ?? day), 0);
-  const coming = Array.from({ length: 7 - weekday(today) }, (_, i) => addDays(today, i));
-  const stop = coming.findIndex((d) => isPaused(h, d));
-  const ahead = stop < 0 ? coming : coming.slice(0, stop);
-  const share = Math.round((day * (dates.length - 1 + ahead.length) + credit - before - ahead.reduce((s, d) => s + reserved(d), 0)) / ahead.length);
-  const ceiling = Math.max(min, Math.round(day * (1 + p.ceiling_pct / 100)));
-  const budget = Math.min(ceiling, Math.max(min, share)) + reserved(today);
-  return { budget, left: budget - (eaten(today) ?? 0) };
+  const given = others.reduce((s, d) => s + reserved(d) / others.length, 0);
+  const budget = Math.max(min, Math.round(day - given)) + reserved(today);
+  const eaten = h.meals.filter((m) => m.date === today).reduce((s, m) => s + Number(m.kcal), 0);
+  return { budget, left: budget - eaten };
 }
 
 /** Today's habits: due today, or a weekly one that is not reached yet. What is left comes first. */

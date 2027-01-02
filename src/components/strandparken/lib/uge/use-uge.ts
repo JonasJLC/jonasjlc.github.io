@@ -111,11 +111,11 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
       addFavorite: (name, items) => attempt(async () => {
         const f = await saveFavorite(householdId!, me, name, items);
         patch((d) => ({ favorites: [...d.favorites, f].sort((a, b) => a.name.localeCompare(b.name, 'da')) }));
-      }, 'Gemt som favorit.'),
+      }, 'Gemt som go-to-måltid.'),
       removeFavorite: (f) => attempt(async () => {
         await deleteFavorite(f.id);
         patch((d) => ({ favorites: d.favorites.filter((x) => x.id !== f.id) }));
-      }, 'Favoritten er slettet.'),
+      }, 'Go-to-måltidet er slettet.'),
       remove: (meal) => void attempt(async () => {
         await deleteMeal(meal.id);
         patch((d) => ({ meals: d.meals.filter((m) => m.id !== meal.id) }));

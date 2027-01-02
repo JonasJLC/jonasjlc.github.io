@@ -63,6 +63,8 @@ export function photoErrorMessage(code: string | undefined): string {
     case 'no_food': return 'Jeg kan ikke se mad på billedet. Prøv et nyt, eller søg maden frem.';
     case 'refused': case 'bad_request': return 'Billedet kan ikke bruges. Prøv et andet, eller søg maden frem.';
     case 'rate_limited': return 'Du har brugt dagens AI-kald. Søg maden frem i stedet.';
+    case 'ai_credit': return 'Der er ikke flere penge på kontoen hos Claude. Fyld op i Claude Console. Søg maden frem imens.';
+    case 'ai_key': return 'Nøglen til Claude virker ikke længere. Den skal skiftes i Supabase. Søg maden frem imens.';
     case 'budget_exceeded': return 'Månedens AI-budget er brugt. Søg maden frem i stedet.';
     case 'unauthorized': case 'forbidden': return 'Log ind igen, og prøv igen.';
     default: return 'Billedet kunne ikke læses lige nu. Prøv igen, eller søg maden frem.';
