@@ -7,6 +7,7 @@ import { dayCounts, type Completion, type Habit } from '../habits/model.ts';
 import { workoutName } from '../health/insights.ts';
 import { sourceNames, type DayView } from '../health/model.ts';
 import { addDays, dayOfMonth, mondayOf, weekDays, type IsoDate } from '../madplan/dates.ts';
+import { pauseOn, type Pause } from '../pause/model.ts';
 import type { Person } from '../people.ts';
 import type { Planned } from '../training/model.ts';
 
@@ -32,10 +33,10 @@ export function suggestReservations(events: readonly CalEvent[], dinners: Readon
   });
 }
 
-/** Done over due for one person's own and shared habits from Monday to `today`, in percent. Null when nothing was due. */
-export function habitPercent(habits: Habit[], cs: Completion[], who: 'a' | 'b', monday: IsoDate, today: IsoDate): number | null {
+/** Done over due for one person's own and shared habits from Monday to `today`, in percent. Null when nothing was due. Days in a pause are left out. */
+export function habitPercent(habits: Habit[], cs: Completion[], who: 'a' | 'b', monday: IsoDate, today: IsoDate, pauses: readonly Pause[] = []): number | null {
   const own = habits.filter((h) => h.owner === who || h.owner === 'both');
-  const days = weekDays(monday).map((d) => dayCounts(own, cs, d, today)).filter((c) => c !== null);
+  const days = weekDays(monday).filter((d) => !pauseOn(pauses, d)).map((d) => dayCounts(own, cs, d, today)).filter((c) => c !== null);
   const total = days.reduce((s, c) => s + c.total, 0);
   return total === 0 ? null : Math.round((days.reduce((s, c) => s + c.done, 0) / total) * 100);
 }

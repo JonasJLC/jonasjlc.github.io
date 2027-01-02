@@ -8,6 +8,13 @@ Checks the implementing agents could not do themselves: real phones, sign-in, PW
 
 Decisions taken on 2026-11-24: Q1 = A (private iCal feeds); Q2 = build with plan 9's recommendation; Q9 = commit everything (repo stays public).
 
+## Sundhed: pause and holiday (1 Jan 2027, ADR-19)
+
+- [x] Migration `strandparken_pauses` applied to production, then `widget-today` deployed (1 Jan).
+- [ ] Mål › Pause og ferie: save a pause from today. Ugen shows it instead of a budget, there is no coach card, and habits can be ticked.
+- [ ] Slut nu: Ugen has a budget again, and the coach says welcome back.
+- [ ] The new widget script is pasted on each phone: in a pause the health widget says "Pause".
+
 ## Sundhed: coach and weekly adjustment (1 Jan 2027, ADR-18)
 
 - [x] Migration `strandparken_adjust` applied to production, then `widget-today` deployed (1 Jan).

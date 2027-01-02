@@ -7,6 +7,8 @@ import { PlanError, applyChanges, generateWeek, proposeReview } from '../lib/kal
 import { acceptedChanges, type ReviewChange } from '../lib/kalorier/review';
 import { useIdeas } from '../lib/ideas/use-ideas';
 import { longDate, todayIso } from '../lib/madplan/dates';
+import { pauseOn, type Pause } from '../lib/pause/model';
+import { deletePause, loadPauses, savePause } from '../lib/pause/repo';
 import type { Person } from '../lib/people';
 import { useProfiles } from '../lib/profile/use-profiles';
 import { useRecipes } from '../lib/recipes/use-recipes';
@@ -17,6 +19,7 @@ import { Icon } from '../ui/icon';
 import { notify } from '../ui/toast';
 import { BudgetCard } from './BudgetCard';
 import { GoalForm } from './GoalForm';
+import { PauseCard } from './PauseCard';
 import { WeightCard } from './WeightCard';
 
 /**
@@ -31,6 +34,7 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
   const [savedForm, setSavedForm] = useState<PlanForm | null>(null);
   const [form, setForm] = useState<PlanForm>(emptyForm);
   const [weights, setWeights] = useState<Weight[]>([]);
+  const [pauses, setPauses] = useState<Pause[]>([]);
   const recipesState = useRecipes();
   const { state: ideasState, ideas } = useIdeas();
   const [busy, setBusy] = useState<'save' | 'weight' | 'generate' | 'review' | 'apply' | null>(null);
@@ -43,8 +47,9 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
   useEffect(() => {
     let gone = false;
     setLoaded('loading');
-    Promise.all([loadPlan(person, today), loadWeights(person, today)]).then(([plan, w]) => {
+    Promise.all([loadPlan(person, today), loadWeights(person, today), loadPauses(person, today)]).then(([plan, w, p]) => {
       if (gone) return;
+      setPauses(p);
       setWeights(w);
       if (plan) {
         const f = toForm(plan.profile, plan.goal, currentWeight(w, plan.goal, today));
@@ -95,6 +100,23 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
       setBusy(null);
     }
   };
+
+  /** Changes a pause and reads the list again. */
+  const changePause = async (work: () => Promise<void>, done: string): Promise<boolean> => {
+    try {
+      await work();
+      setPauses(await loadPauses(person, today));
+      notify(done);
+      return true;
+    } catch {
+      notify('Det lykkedes ikke. Prøv igen.');
+      return false;
+    }
+  };
+  const pauseCard = (
+    <PauseCard pauses={pauses} today={today} onSave={(p) => changePause(() => savePause(householdId, person, p), p.to < today ? 'Pausen er slut.' : 'Pausen er gemt.')} onDelete={(p) => changePause(() => deletePause(p.id), 'Pausen er slettet.')} />
+  );
+  const paused = pauseOn(pauses, today) !== null;
 
   const weigh = async (kg: number): Promise<boolean> => {
     setBusy('weight');
@@ -173,13 +195,14 @@ export function MaalPanel({ householdId, person }: { householdId: string | null;
 
   return (
     <div className="flex flex-col gap-sp-gap">
-      {targets && <BudgetCard targets={targets} adjusted={goal.adjustKcal} />}
+      {paused ? pauseCard : targets && <BudgetCard targets={targets} adjusted={goal.adjustKcal} />}
       {weights.length > 0 && <WeightCard weights={weights} current={weightKg} today={today} busy={busy !== null} onSave={weigh} />}
       <GoalForm
         form={form} onChange={setForm} askWeight={weights.length === 0}
         error={!check.ok && isFilled(form) ? check.error : null}
         canSave={check.ok && dirty && busy === null} saving={busy === 'save'} onSave={() => void save()}
       />
+      {!paused && pauseCard}
 
       {targets && (
         <Card className="flex flex-col gap-2">

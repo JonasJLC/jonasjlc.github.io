@@ -10,8 +10,12 @@ export type Facts = {
   today: IsoDate;
   /** "15:05", Copenhagen. */
   now: string;
-  /** Null without a goal. `tomorrow`: an ordinary day's share of what is left, seen from tomorrow. */
-  budget: { day: number; left: number; tomorrow: number; normal: number } | null;
+  /** Null without a goal. `tomorrow`: an ordinary day's share of what is left, seen from tomorrow; null when a pause begins then. */
+  budget: { day: number; left: number; tomorrow: number | null; normal: number } | null;
+  /** In a pause nothing is said; `back` is the first day after one. */
+  pause: 'on' | 'back' | null;
+  /** This week's days in a pause. */
+  daysOff: readonly IsoDate[];
   /** The change made today to the budget; null on other days. */
   adjusted: { step: number } | null;
   lastWeek: { eaten: number; total: number; logged: number; habits: number | null; training: TrainingWeek['items'] } | null;
@@ -29,7 +33,7 @@ export type Facts = {
   dinner: { title: string; recipe: boolean; portions: number | null; kcal: number } | null;
 };
 export type Message = {
-  key: 'adjusted' | 'monday' | 'morning' | 'dinner' | 'over' | 'plenty' | 'steps' | 'habits' | 'training';
+  key: 'welcome' | 'adjusted' | 'monday' | 'morning' | 'dinner' | 'over' | 'plenty' | 'steps' | 'habits' | 'training';
   text: string;
   /** Where in the app the thing is done. */
   page: 'dag' | 'vaner' | 'uge' | null;
@@ -46,6 +50,12 @@ const STEPS_BEHIND = 2000;
 const STEPS_A_MINUTE = 100;
 const OVER = 100;
 const PLENTY = 1000;
+
+/** One message the whole day, and the week starts here. */
+function welcome({ pause, budget }: Facts): Message | null {
+  if (pause !== 'back' || !budget) return null;
+  return { key: 'welcome', page: 'dag', text: `Velkommen tilbage. Din uge starter forfra i dag med ${whole(budget.normal)} kcal om dagen, så log dit første måltid.` };
+}
 
 function adjusted({ adjusted: a, budget }: Facts): Message | null {
   if (!a || !budget) return null;
@@ -83,6 +93,7 @@ function dinner({ now, budget, dinner: d, logged }: Facts): Message | null {
 function over({ today, now, budget }: Facts): Message | null {
   if (!budget || budget.left > -OVER || now < '11:00') return null;
   const sunday = today === addDays(mondayOf(today), 6);
+  if (budget.tomorrow === null) return { key: 'over', page: 'uge', text: `Du er ${whole(-budget.left)} kcal over i dag. Hold pause fra i morgen, og start forfra bagefter.` };
   return { key: 'over', page: 'uge', text: `Du er ${whole(-budget.left)} kcal over i dag. ${sunday ? `Ugen starter forfra i morgen med ${whole(budget.normal)} kcal om dagen.` : `Hold dig på ${whole(budget.tomorrow)} kcal i morgen, så passer ugen.`}` };
 }
 
@@ -113,8 +124,8 @@ function freeEvening(events: readonly CalEvent[], date: IsoDate): boolean {
     : localDate(e.start) === date && clock(e.start) < '21.00' && (localDate(e.end) > date || clock(e.end) > '16.00')));
 }
 
-function trainingLeft({ today, now, week, events }: Facts): Message | null {
-  const days = weekDays(mondayOf(today)).filter((d) => d > today || (d === today && now < '16:00'));
+function trainingLeft({ today, now, week, events, daysOff }: Facts): Message | null {
+  const days = weekDays(mondayOf(today)).filter((d) => !daysOff.includes(d) && (d > today || (d === today && now < '16:00')));
   // Early in the week there is time enough.
   if (today < addDays(mondayOf(today), 2) || days.length === 0) return null;
   const short = week.items.map((t) => ({ ...t, missing: t.goal - t.done - week.booked.filter((b) => b.type === t.type).length })).filter((t) => t.missing > 0).sort((a, b) => b.missing - a.missing)[0];
@@ -127,7 +138,8 @@ function trainingLeft({ today, now, week, events }: Facts): Message | null {
 
 /** The most important message now, or null when nothing needs saying. */
 export function coach(f: Facts): Message | null {
-  for (const rule of [adjusted, monday, morning, dinner, over, plenty, steps, habits, trainingLeft]) {
+  if (f.pause === 'on') return null;
+  for (const rule of [welcome, adjusted, monday, morning, dinner, over, plenty, steps, habits, trainingLeft]) {
     const m = rule(f);
     if (m) return m;
   }

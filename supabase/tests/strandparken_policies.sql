@@ -688,6 +688,51 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 set local role authenticated;
 insert into r select 'reservations: another household sees none', '0', count(*)::text from public.sp_kcal_reservations;
 
+-- Pauses (ADR-19): one's own, seen by the other person only with the plan.
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('pauses: own', 'ok', $$insert into public.sp_pauses (household_id, person, from_date, to_date, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, current_date + 6, 'holiday')$$);
+select pg_temp.try('pauses: ends before it starts', '23514', $$insert into public.sp_pauses (household_id, person, from_date, to_date, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, current_date + -1, 'holiday')$$);
+select pg_temp.try('pauses: over a year', '23514', $$insert into public.sp_pauses (household_id, person, from_date, to_date, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, current_date + 400, 'holiday')$$);
+select pg_temp.try('pauses: unknown reason', '23514', $$insert into public.sp_pauses (household_id, person, from_date, to_date, reason) values ('00000000-0000-0000-0000-0000000000a1', 'b', current_date, current_date + 6, 'nej')$$);
+select pg_temp.try('pauses: not for the other person', '42501', $$insert into public.sp_pauses (household_id, person, from_date, to_date, reason) values ('00000000-0000-0000-0000-0000000000a1', 'a', current_date, current_date + 6, 'other')$$);
+with u as (update public.sp_health_sharing set shared = false where person = 'b' and metric = 'plan' returning 1)
+  insert into r select 'pauses: the owner does not share the plan', 'true', (count(*) <= 1)::text from u;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'pauses: private without sharing', '0', count(*)::text from public.sp_pauses;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+select pg_temp.try('pauses: the owner shares the plan', 'ok',
+  $$insert into public.sp_health_sharing (household_id, person, metric, shared) values ('00000000-0000-0000-0000-0000000000a1', 'b', 'plan', true)
+    on conflict (household_id, person, metric) do update set shared = true$$);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'pauses: shared with the plan', '1', count(*)::text from public.sp_pauses;
+with u as (update public.sp_pauses set reason = 'other' returning 1)
+  insert into r select 'pauses: shared is read only', '0', count(*)::text from u;
+with d as (delete from public.sp_pauses returning 1)
+  insert into r select 'pauses: the other person cannot delete', '0', count(*)::text from d;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+set local role authenticated;
+insert into r select 'pauses: another household sees none', '0', count(*)::text from public.sp_pauses;
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+set local role authenticated;
+update public.sp_health_sharing set shared = false where person = 'b' and metric = 'plan';
+with d as (delete from public.sp_pauses returning 1)
+  insert into r select 'pauses: the owner deletes', '1', count(*)::text from d;
+
 -- Shared dinners (ADR-14): pots belong to the household, and an ingredient's food has a fixed form.
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
@@ -811,6 +856,7 @@ select pg_temp.try('anon cannot read weigh-ins', '42501', $$select * from public
 select pg_temp.try('anon cannot read meals', '42501', $$select * from public.sp_meals$$);
 select pg_temp.try('anon cannot log a meal', '42501', $$select public.sp_save_meal('{}', '[]')$$);
 select pg_temp.try('anon cannot read reservations', '42501', $$select * from public.sp_kcal_reservations$$);
+select pg_temp.try('anon cannot read pauses', '42501', $$select * from public.sp_pauses$$);
 select pg_temp.try('anon cannot read pots', '42501', $$select * from public.sp_pots$$);
 select pg_temp.try('anon cannot read sp_workouts', '42501', $$select * from public.sp_workouts$$);
 select pg_temp.try('anon cannot read sp_training_titles', '42501', $$select * from public.sp_training_titles$$);

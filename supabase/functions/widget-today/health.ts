@@ -19,10 +19,14 @@ export interface HealthRows {
   completions: { habit_id: string; date: string }[];
   /** What the person has said calendar titles are. */
   titles: { title: string; type: string }[];
+  /** Pauses that touch this week (ADR-19). */
+  pauses?: { from_date: string; to_date: string }[];
 }
 
 export interface HealthSummary {
-  /** Kcal left of today's budget, negative when over. Null without a goal. */
+  /** In a pause there is no budget and no goal. */
+  paused: boolean;
+  /** Kcal left of today's budget, negative when over. Null without a goal and in a pause. */
   left: number | null;
   budget: number | null;
   steps: number | null;
@@ -50,13 +54,15 @@ const activeKcal = (r: DailyRow): number | null => {
 };
 const hasTraining = (r: DailyRow) => typeof (r.detail as { training?: unknown } | null)?.training === 'object';
 
+const isPaused = (h: Pick<HealthRows, 'pauses'>, d: string) => (h.pauses ?? []).some((p) => p.from_date <= d && d <= p.to_date);
+
 /**
  * Today's budget, as `targetsFor` and `planWeek` in src/components/strandparken/lib/budget/model.ts work it out. Deno cannot
  * bundle files from `src/`, so this is a copy of the part for today; tests/strandparken-widget.test.mjs compares the two.
  */
-export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' | 'meals' | 'reserved' | 'daily'>, today: string): { budget: number; left: number } | null {
+export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' | 'meals' | 'reserved' | 'daily' | 'pauses'>, today: string): { budget: number; left: number } | null {
   const { profile: p, goal: g } = h;
-  if (!p || !g) return null;
+  if (!p || !g || isPaused(h, today)) return null;
   const past = h.weights.filter((w) => w.date <= today).sort((a, b) => b.date.localeCompare(a.date));
   const recent = past.filter((w) => w.date > addDays(today, -7));
   const kg = recent.length ? recent.reduce((s, w) => s + Number(w.kg), 0) / recent.length : Number(past[0]?.kg ?? g.start_kg);
@@ -71,7 +77,9 @@ export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' |
   const day = Math.max(active ? Math.round(maintenance + (direction * Number(g.pace_kg) * 7700) / 7) : maintenance, min);
 
   const monday = mondayOf(today);
-  const dates = Array.from({ length: weekday(today) + 1 }, (_, i) => addDays(monday, i));
+  // A pause splits the week, so only the unpaused days in a row around today count.
+  const past7 = Array.from({ length: weekday(today) + 1 }, (_, i) => addDays(monday, i));
+  const dates = past7.slice(past7.findLastIndex((d) => isPaused(h, d)) + 1);
   const eaten = (d: string) => { const m = h.meals.filter((x) => x.date === d); return m.length ? m.reduce((s, x) => s + Number(x.kcal), 0) : null; };
   const reserved = (d: string) => h.reserved.find((r) => r.date === d)?.kcal ?? 0;
   const expected = rest * (factor - 1.2);
@@ -82,8 +90,10 @@ export function budgetToday(h: Pick<HealthRows, 'profile' | 'goal' | 'weights' |
   }, 0);
   const credit = Math.round((Math.max(0, extra) * p.active_pct) / 100);
   const before = dates.slice(0, -1).reduce((s, d) => s + (eaten(d) ?? day), 0);
-  const ahead = Array.from({ length: 7 - weekday(today) }, (_, i) => addDays(today, i));
-  const share = Math.round((day * 7 + credit - before - ahead.reduce((s, d) => s + reserved(d), 0)) / ahead.length);
+  const coming = Array.from({ length: 7 - weekday(today) }, (_, i) => addDays(today, i));
+  const stop = coming.findIndex((d) => isPaused(h, d));
+  const ahead = stop < 0 ? coming : coming.slice(0, stop);
+  const share = Math.round((day * (dates.length - 1 + ahead.length) + credit - before - ahead.reduce((s, d) => s + reserved(d), 0)) / ahead.length);
   const ceiling = Math.max(min, Math.round(day * (1 + p.ceiling_pct / 100)));
   const budget = Math.min(ceiling, Math.max(min, share)) + reserved(today);
   return { budget, left: budget - (eaten(today) ?? 0) };
@@ -114,12 +124,13 @@ export function nextAction(now: Date, events: readonly Event[], h: HealthRows, s
   const day = `#sundhed/dag/${today}`;
   const isTraining = (t: string) => h.titles.some((x) => x.title === titleKey(t) && x.type !== 'none');
   const training = events.find((e) => !e.allDay && isTraining(e.title) && Date.parse(e.start) > now.getTime() && Date.parse(e.start) - now.getTime() <= SOON);
-  if (training) return { text: `${training.title} kl. ${clock.format(new Date(training.start)).replace(':', '.')}`, page: day };
-  const meal = h.goal && mealWindows.find(([type, from, to]) => time >= from && time < to && !h.meals.some((m) => m.date === today && m.type === type));
+  const paused = isPaused(h, today);
+  if (training && !paused) return { text: `${training.title} kl. ${clock.format(new Date(training.start)).replace(':', '.')}`, page: day };
+  const meal = h.goal && !paused && mealWindows.find(([type, from, to]) => time >= from && time < to && !h.meals.some((m) => m.date === today && m.type === type));
   if (meal) return { text: meal[3], page: day };
   const habit = habitsToday(h, today).find((x) => x.manual && !x.done);
   if (habit) return { text: `Kryds af: ${habit.title}`, page: '#sundhed/vaner' };
-  if (time >= '15:00' && steps !== null && stepGoal !== null && steps < stepGoal) return { text: `${Math.round(stepGoal - steps).toLocaleString('da-DK')} skridt mere`, page: day };
+  if (!paused && time >= '15:00' && steps !== null && stepGoal !== null && steps < stepGoal) return { text: `${Math.round(stepGoal - steps).toLocaleString('da-DK')} skridt mere`, page: day };
   return null;
 }
 
@@ -131,7 +142,7 @@ export function healthSummary(now: Date, events: readonly Event[], h: HealthRows
   const rule = h.habits.map((x) => x.rule as { metric?: string; threshold?: number } | null).find((r) => r?.metric === 'steps');
   const stepGoal = typeof rule?.threshold === 'number' ? rule.threshold : null;
   return {
-    left: b && Math.round(b.left), budget: b && Math.round(b.budget), steps, stepGoal,
+    paused: isPaused(h, today), left: b && Math.round(b.left), budget: b && Math.round(b.budget), steps, stepGoal,
     habits: habitsToday(h, today).slice(0, MAX_HABITS).map(({ title, done }) => ({ title, done })),
     next: nextAction(now, events, h, steps, stepGoal),
   };

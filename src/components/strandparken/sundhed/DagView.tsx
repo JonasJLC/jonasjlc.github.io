@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { num } from '../lib/budget/form';
 import { confidenceLabels, mealLabel, type Meal, type Nutrition } from '../lib/food/model';
 import { addDays, longDate, mondayOf, type IsoDate } from '../lib/madplan/dates';
+import { pauseLabel, type Pause } from '../lib/pause/model';
 import type { Person } from '../lib/people';
 import { sundhedDagHref, sundhedUgeHref } from '../lib/routes';
 import { MAX_RESERVED, type Reservation, type TimelineEntry } from '../lib/uge/model';
@@ -24,7 +25,9 @@ export type DayHabit = { id: string; title: string; done: boolean; /** Null when
 type Props = {
   date: IsoDate; today: IsoDate; firstDate: IsoDate; person: Person; isOwner: boolean;
   eaten: Nutrition | null;
-  /** The day's whole budget; null without a goal. */
+  /** Set on a day in a pause, which has no budget. */
+  pause: Pause | null;
+  /** The day's whole budget; null without a goal and in a pause. */
   budget: number | null; protein: number | null; active: number | null;
   entries: readonly TimelineEntry[]; habits: readonly DayHabit[];
   reservation: Reservation | null;
@@ -36,7 +39,7 @@ type Props = {
 };
 
 /** One day as a timeline (concept B): the night, meals, workouts and what is still planned. */
-export function DagView({ date, today, firstDate, person, isOwner, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner, training, onTrain }: Props) {
+export function DagView({ date, today, firstDate, person, isOwner, pause, eaten, budget, protein, active, entries, habits, reservation, onReserve, onLog, onMeal, onDinner, training, onTrain }: Props) {
   const kcal = eaten?.kcal ?? 0;
   const left = budget === null ? null : budget - kcal;
   const last = addDays(mondayOf(today), 6);
@@ -51,6 +54,7 @@ export function DagView({ date, today, firstDate, person, isOwner, eaten, budget
         <Button variant="icon" aria-label="Dagen efter" disabled={date >= last} onClick={() => step(addDays(date, 1))}><Icon icon={ChevronRight} /></Button>
       </div>
 
+      {pause && <p className="sp-body rounded-sp-row bg-sp-primary-tint px-4 py-3 text-sp-primary">Pause · {pauseLabel(pause.reason)}. Intet budget i dag.</p>}
       <div className="grid grid-cols-3 gap-2">
         {left === null ? <Stat label="Spist" value={whole(kcal)} /> : date > today ? <Stat label="Budget" value={whole(budget!)} /> : <Stat label={left < 0 ? 'Over' : 'Tilbage'} value={whole(Math.abs(left))} />}
         <Stat label="Protein (g)" value={protein === null ? whole(eaten?.protein ?? 0) : `${whole(eaten?.protein ?? 0)}/${protein}`} />
@@ -80,7 +84,7 @@ export function DagView({ date, today, firstDate, person, isOwner, eaten, budget
         </section>
       )}
 
-      {isOwner && date >= today && <ReserveForm key={`${date}-${reservation?.kcal ?? 0}`} date={date} reservation={reservation} onReserve={onReserve} />}
+      {isOwner && !pause && date >= today && <ReserveForm key={`${date}-${reservation?.kcal ?? 0}`} date={date} reservation={reservation} onReserve={onReserve} />}
     </div>
   );
 }

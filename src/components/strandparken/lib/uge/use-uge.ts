@@ -12,6 +12,8 @@ import { loadHealth, setSharing } from '../health/repo';
 import { toHealthView, type DayView } from '../health/model';
 import { useHealth } from '../health/use-health';
 import { addDays, mondayOf, type IsoDate } from '../madplan/dates';
+import type { Pause } from '../pause/model';
+import { loadPauses } from '../pause/repo';
 import type { Person } from '../people';
 import { titleKey, type Manual, type Titles, type TitleType } from '../training/model';
 import { loadManual, loadTitles, saveTitle, setManual } from '../training/repo';
@@ -53,6 +55,7 @@ export type UgeActions = DinnerActions & { reserve: (r: Reservation) => Promise<
 export type UgeData = {
   plan: Plan | null; weights: Weight[]; meals: Meal[]; favorites: Favorite[]; reservations: Reservation[];
   manual: Manual[];
+  pauses: Pause[];
   /** The signed-in person's own answers; empty on the other person's page. */
   titles: Titles;
   /** Does the viewed person share with the other? Null: not asked yet. */
@@ -60,7 +63,7 @@ export type UgeData = {
 };
 export type Uge = { status: 'loading' | 'ready' | 'error'; data: UgeData; health: DayView[]; hiddenActive: boolean; actions: UgeActions };
 
-const nothing: UgeData = { plan: null, weights: [], meals: [], favorites: [], reservations: [], manual: [], titles: {}, shares: null };
+const nothing: UgeData = { plan: null, weights: [], meals: [], favorites: [], reservations: [], manual: [], pauses: [], titles: {}, shares: null };
 
 /** One person's weeks. The database leaves out what the other person does not share. */
 export function useUge(householdId: string | null, person: Person, me: Person, today: IsoDate): Uge {
@@ -76,9 +79,9 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
     Promise.all([
       loadPlan(person, today), loadWeights(person, today), loadMeals(from, today), person === me ? loadFavorites(person) : [],
       loadReservations(person, from, addDays(mondayOf(today), 6)), loadPlanSharing(),
-      loadManual(person, from, today), person === me ? loadTitles() : {},
-    ]).then(([plan, weights, meals, favorites, reservations, shares, manual, titles]) => {
-      if (!gone) setState({ status: 'ready', data: { plan, weights, meals, favorites, reservations, manual, titles, shares: shares(person) } });
+      loadManual(person, from, today), person === me ? loadTitles() : {}, loadPauses(person, today),
+    ]).then(([plan, weights, meals, favorites, reservations, shares, manual, titles, pauses]) => {
+      if (!gone) setState({ status: 'ready', data: { plan, weights, meals, favorites, reservations, manual, titles, pauses, shares: shares(person) } });
     }).catch(() => { if (!gone) setState({ status: 'error', data: nothing }); });
     return () => { gone = true; };
   }, [householdId, person, me, today, from]);
@@ -121,11 +124,11 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
       partner: async () => {
         const other: Person = me === 'jonas' ? 'camilla' : 'jonas';
         if ((await loadPlanSharing())(other) !== true) return { person: other, shares: false, week: null };
-        const [plan, weights, meals, reservations, rows] = await Promise.all([
-          loadPlan(other, today), loadWeights(other, today), loadMeals(from, today), loadReservations(other, from, addDays(mondayOf(today), 6)),
+        const [plan, weights, meals, reservations, pauses, rows] = await Promise.all([
+          loadPlan(other, today), loadWeights(other, today), loadMeals(from, today), loadReservations(other, from, addDays(mondayOf(today), 6)), loadPauses(other, today),
           loadHealth(other, from, today),
         ]);
-        return { person: other, shares: true, week: weekData({ plan, weights, meals, reservations }, toHealthView(rows).days, other, today) };
+        return { person: other, shares: true, week: weekData({ plan, weights, meals, reservations, pauses }, toHealthView(rows).days, other, today) };
       },
       pots: loadPots,
       addPot: async (pot) => {
@@ -169,11 +172,11 @@ export function useUge(householdId: string | null, person: Person, me: Person, t
 }
 
 /** What the budget is worked out from, or null without a saved, valid goal. */
-export function weekData(d: Pick<UgeData, 'plan' | 'weights' | 'meals' | 'reservations'>, health: readonly DayView[], person: Person, today: IsoDate): WeekData | null {
+export function weekData(d: Pick<UgeData, 'plan' | 'weights' | 'meals' | 'reservations' | 'pauses'>, health: readonly DayView[], person: Person, today: IsoDate): WeekData | null {
   if (!d.plan?.saved || !validate(d.plan.profile, d.plan.goal, today).ok) return null;
   return {
     profile: d.plan.profile, goal: d.plan.goal, weightKg: currentWeight(d.weights, d.plan.goal, today), meals: d.meals, person,
     active: Object.fromEntries(health.flatMap((h) => { const k = h.detail?.training?.active_kcal; return k === undefined ? [] : [[h.date, k]]; })),
-    reserved: Object.fromEntries(d.reservations.map((r) => [r.date, r.kcal])),
+    reserved: Object.fromEntries(d.reservations.map((r) => [r.date, r.kcal])), pauses: d.pauses,
   };
 }

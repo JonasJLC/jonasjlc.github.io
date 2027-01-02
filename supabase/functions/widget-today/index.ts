@@ -49,7 +49,7 @@ function deps(): WidgetDeps {
     },
     async health(m, monday, today, sunday) {
       const own = (table: string, columns: string) => admin.from(table).select(columns).eq('household_id', m.householdId).eq('person', m.person);
-      const [profile, goal, weights, portions, reserved, daily, habits, completions, titles] = await Promise.all([
+      const [profile, goal, weights, portions, reserved, daily, habits, completions, titles, pauses] = await Promise.all([
         own('sp_health_profiles', 'sex, birth_year, height_cm, activity, min_kcal, ceiling_pct, active_pct'),
         own('sp_weight_goals', 'start_kg, target_kg, pace_kg, adjust_kcal'),
         own('sp_weights', 'date, kg').lte('date', today).order('date', { ascending: false }).limit(30),
@@ -59,11 +59,12 @@ function deps(): WidgetDeps {
         admin.from('sp_habits').select('id, title, tracking, frequency, per_week_count, weekdays, rule').eq('household_id', m.householdId).in('owner', [m.person, 'both']).is('archived_at', null).order('created_at'),
         admin.from('sp_habit_completions').select('habit_id, date').eq('household_id', m.householdId).gte('date', monday).lte('date', today),
         own('sp_training_titles', 'title, type'),
+        own('sp_pauses', 'from_date, to_date').lte('from_date', sunday).gte('to_date', monday),
       ]);
       return {
         profile: rows<ProfileRow>(profile)[0] ?? null, goal: rows<GoalRow>(goal)[0] ?? null, weights: rows(weights),
         meals: rows<{ kcal: number; meal: { date: string; type: string } }>(portions).map((p) => ({ kcal: p.kcal, ...p.meal })),
-        reserved: rows(reserved), daily: rows<DailyRow>(daily), habits: rows<HabitRow>(habits), completions: rows(completions), titles: rows(titles),
+        reserved: rows(reserved), daily: rows<DailyRow>(daily), habits: rows<HabitRow>(habits), completions: rows(completions), titles: rows(titles), pauses: rows(pauses),
       };
     },
     calendar: (m) => calendarEvents({ ...m, isOwner: false, usage: noUsage }, { db: calendarDb(), key: feedKey, budgetMs: CALENDAR_BUDGET_MS }),

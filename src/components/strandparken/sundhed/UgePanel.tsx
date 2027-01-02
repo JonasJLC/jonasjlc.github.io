@@ -9,16 +9,17 @@ import type { Habit } from '../lib/habits/model';
 import { dayCounts } from '../lib/habits/model';
 import type { useHabits } from '../lib/habits/use-habits';
 import { useIdeas } from '../lib/ideas/use-ideas';
-import { addDays, mondayOf, todayIso, type IsoDate } from '../lib/madplan/dates';
+import { addDays, mondayOf, todayIso, weekDays, type IsoDate } from '../lib/madplan/dates';
 import { defaultServings, dishOf, entryOn } from '../lib/madplan/model';
 import { usePlan } from '../lib/madplan/use-plan';
+import { justBack, pauseOn } from '../lib/pause/model';
 import { keyFromPerson, people, type Person } from '../lib/people';
 import type { Recipe } from '../lib/recipes/model';
 import { useRecipes } from '../lib/recipes/use-recipes';
 import { habitPercent, suggestReservations, timeline, weightChange } from '../lib/uge/model';
 import { DAYS_BACK, useUge, weekData, type Uge } from '../lib/uge/use-uge';
 import { SegmentedControl } from '../ui/segmented-control';
-import { toConfirm, trainingDay, trainingWeek, type Watch } from '../lib/training/model';
+import { goalsIn, toConfirm, trainingDay, trainingWeek, type Watch } from '../lib/training/model';
 import { DagView, type DayHabit } from './DagView';
 import { DinnerSheet, type Dinner } from './DinnerSheet';
 import { LogSheet } from './LogSheet';
@@ -111,7 +112,8 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
   const key = keyFromPerson(person);
   const all = habits.state.status === 'ready' ? habits.state : { habits: [] as Habit[], completions: [] };
 
-  const trainingFrom = (from: IsoDate, until: IsoDate) => trainingWeek(from, until, goals, booked, data.titles, watch, data.manual);
+  const pause = pauseOn(data.pauses, today);
+  const trainingFrom = (from: IsoDate, until: IsoDate) => trainingWeek(from, until, goalsIn(goals, pause && from === mondayOf(today) ? 0 : weekDays(from).filter((d) => !pauseOn(data.pauses, d)).length), booked, data.titles, watch, data.manual);
 
   const facts = (): Facts => {
     const ordinary = week && targetsFor(week.profile, week.goal, week.weightKg, today).day;
@@ -130,10 +132,10 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
     // One portion as 100 "grams", so the same rule as the dinner sheet's gives the number of portions.
     const share = dish && day && dish.missing.length === 0 && dish.nutrition.kcal > 0 ? suggestPortions(servings * 100, servings * dish.nutrition.kcal, [{ person, day }], servings)[person] / 100 : null;
     return {
-      today, now,
-      budget: week && day && ordinary !== null ? { day: day.budget, left: day.left, normal: ordinary, tomorrow: mondayOf(tomorrow) === tomorrow ? ordinary : weekFor(week, tomorrow).days.find((d) => d.date === tomorrow)!.budget } : null,
+      today, now, pause: pause ? 'on' : justBack(data.pauses, today) ? 'back' : null, daysOff: weekDays(mondayOf(today)).filter((d) => pauseOn(data.pauses, d)),
+      budget: week && day && ordinary !== null ? { day: day.budget, left: day.left, normal: ordinary, tomorrow: pauseOn(data.pauses, tomorrow) ? null : mondayOf(tomorrow) === tomorrow ? ordinary : weekFor(week, tomorrow).days.find((d) => d.date === tomorrow)!.budget } : null,
       adjusted: week?.goal.adjustedOn === today && week.goal.adjustStep ? { step: week.goal.adjustStep } : null,
-      lastWeek: before && last >= firstMonday ? {
+      lastWeek: before && last >= firstMonday && !before.days.some((d) => d.paused) ? {
         eaten: before.days.reduce((s, d) => s + (d.eaten ?? 0), 0), total: before.total, logged: before.days.filter((d) => d.eaten !== null).length,
         habits: key && habitPercent(all.habits, all.completions, key, last, sunday), training: trainingFrom(last, sunday).items,
       } : null,
@@ -151,13 +153,14 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
   const said = () => {
     if (!known) return [];
     const first = now >= '05:00' ? coach({ ...known, now: '07:00' }) : null;
-    const fromMorning = first && ['adjusted', 'monday', 'morning'].includes(first.key) ? first : null;
+    const fromMorning = first && ['welcome', 'adjusted', 'monday', 'morning'].includes(first.key) ? first : null;
     return [...(fromMorning ? [{ time: '07:00', text: fromMorning.text }] : []), ...(message && message.key !== fromMorning?.key && message.key !== 'morning' ? [{ time: now, text: message.text }] : [])];
   };
 
   const dayView = (date: IsoDate) => {
     // A day gone by is seen from that day, a coming day from today.
-    const budget = week && weekFor(week, date, date < today ? date : today).days.find((d) => d.date === date)!.budget;
+    const off = pauseOn(data.pauses, date);
+    const budget = week && !off ? weekFor(week, date, date < today ? date : today).days.find((d) => d.date === date)!.budget : null;
     const own = all.habits.filter((h) => (h.owner === key || h.owner === 'both') && (dayCounts([h], all.completions, date, today)?.total ?? 0) > 0);
     const chips = own.map((h): DayHabit => {
       const done = all.completions.some((c) => c.habitId === h.id && c.date === date);
@@ -168,7 +171,7 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
     return (
       <DagView
         date={date} today={today} firstDate={firstDate} person={person} isOwner={isOwner} eaten={dayTotals(data.meals, person, date)}
-        budget={budget} protein={week && targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
+        budget={budget} pause={off} protein={week && !off ? targetsFor(week.profile, week.goal, week.weightKg, today).macros.protein : null} active={week?.active[date] ?? seen?.detail?.training?.active_kcal ?? null}
         entries={timeline({ date, today, meals: data.meals, person, health: seen, dinner: titles[date] ?? null, training: training.planned, coach: date === today ? said() : [] })} habits={chips}
         reservation={data.reservations.find((r) => r.date === date) ?? null} onReserve={actions.reserve} onLog={() => log(date)} onMeal={(meal) => openMeal(date, meal)}
         training={date > today || hidesTraining ? null : training} onTrain={isOwner ? (type, on) => void actions.train({ date, type }, on) : null}
@@ -185,10 +188,10 @@ export function UgeContent({ today, me, person, day, uge: { status, data, health
       {shown ? dayView(shown) : (
         <UgeView
           today={today} person={person} isOwner={isOwner} monday={monday} onMonday={setMonday} firstMonday={firstMonday}
-          week={week && weekFor(week, monday, today)} habits={key && habitPercent(all.habits, all.completions, key, monday, until)} weight={weightChange(data.weights, until)}
-          reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, titles, data.reservations, today) : []}
+          week={week && weekFor(week, monday, today)} habits={key && habitPercent(all.habits, all.completions, key, monday, until, data.pauses)} weight={weightChange(data.weights, until)}
+          reservations={data.reservations} suggestions={isOwner && week ? suggestReservations(events, titles, data.reservations, today).filter((r) => !pauseOn(data.pauses, r.date)) : []}
           onReserve={(r) => void actions.reserve(r)} onLog={() => log(today)} askToShare={isOwner && data.shares === null} onShare={(on) => void actions.share(on)}
-          coach={message} training={trainingFrom(monday, today)} ask={toConfirm(booked, data.titles, today)} onAnswer={(title, type) => void actions.nameTraining(title, type)}
+          coach={message} training={trainingFrom(monday, today)} pause={pause} ask={pause ? null : toConfirm(booked, data.titles, today)} onAnswer={(title, type) => void actions.nameTraining(title, type)}
           hiddenActive={!isOwner && hiddenActive}
         />
       )}

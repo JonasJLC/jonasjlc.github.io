@@ -5,12 +5,13 @@ import { weeklyAdjustment } from '../src/components/strandparken/lib/coach/adjus
 import { coach, type Facts } from '../src/components/strandparken/lib/coach/model.ts';
 import type { Meal, WeekData } from '../src/components/strandparken/lib/food/model.ts';
 import { addDays } from '../src/components/strandparken/lib/madplan/dates.ts';
+import type { Pause } from '../src/components/strandparken/lib/pause/model.ts';
 
 // 2027-01-11 is a Monday, 2027-01-13 a Wednesday.
 const MONDAY = '2027-01-11';
 const WEDNESDAY = '2027-01-13';
 const facts = (over: Partial<Facts> = {}): Facts => ({
-  today: WEDNESDAY, now: '12:00', budget: { day: 2000, left: 800, tomorrow: 1950, normal: 2000 }, adjusted: null, lastWeek: null, rested: null,
+  today: WEDNESDAY, now: '12:00', budget: { day: 2000, left: 800, tomorrow: 1950, normal: 2000 }, pause: null, daysOff: [], adjusted: null, lastWeek: null, rested: null,
   training: [], week: { items: [], booked: [] }, events: [], steps: null, stepGoal: null, habits: [], logged: { breakfast: true, lunch: true, dinner: false }, dinner: null, ...over,
 });
 const say = (over: Partial<Facts>) => coach(facts(over))?.text ?? null;
@@ -78,11 +79,11 @@ const goal: Goal = { startKg: 85, targetKg: 78, paceKg: 0.5, startDate: '2026-12
 const maintenance = targetsFor(profile, goal, 84, MONDAY).maintenance;
 const meal = (date: string, kcal: number): Meal => ({ id: date, date, time: '12:00', type: 'lunch', source: 'search', title: 'x', confidence: 'high', recipeId: null, totalG: 100, items: [], portions: [{ person: 'jonas', portionG: 100, kcal, protein: 0, carbs: 0, fat: 0 }] });
 /** Three weeks of weigh-ins moving `perWeek` kg a week, and every day eaten `balance` from what is burned. */
-const run = (perWeek: number, balance: number, over: { goal?: Partial<Goal>; logged?: number; active?: number; weighEvery?: number; profile?: Partial<Profile> } = {}) => {
+const run = (perWeek: number, balance: number, over: { goal?: Partial<Goal>; logged?: number; active?: number; weighEvery?: number; profile?: Partial<Profile>; pauses?: Pause[] } = {}) => {
   const dates = Array.from({ length: 21 }, (_, i) => addDays(MONDAY, i - 21));
   const weights = dates.filter((_, i) => i % (over.weighEvery ?? 1) === 0).map((date) => ({ date, kg: 84 + (perWeek * (dates.indexOf(date) - 10)) / 7 }));
   const week: WeekData = {
-    profile: { ...profile, ...over.profile }, goal: { ...goal, ...over.goal }, weightKg: 84, person: 'jonas', reserved: {},
+    profile: { ...profile, ...over.profile }, goal: { ...goal, ...over.goal }, weightKg: 84, person: 'jonas', reserved: {}, pauses: over.pauses,
     active: over.active === undefined ? {} : Object.fromEntries(dates.map((d) => [d, over.active])),
     meals: dates.slice(3, 17).slice(0, over.logged ?? 14).map((d) => meal(d, maintenance + balance)),
   };
@@ -108,6 +109,16 @@ test('too little to go by, a change two weeks ago or less, or the minimum: nothi
   assert.equal(run(0, -550, { weighEvery: 4 }), null);
   assert.equal(run(0, -550, { goal: { adjustedOn: addDays(MONDAY, -7) } }), null);
   assert.equal(run(0, -550, { profile: { minKcal: 2500 } }), null);
+});
+
+test('weigh-ins and meals in a pause are left out, and nothing changes in one or on the day after', () => {
+  const pause = (from: number, to: number): Pause[] => [{ id: 'p', from: addDays(MONDAY, from), to: addDays(MONDAY, to), reason: 'holiday' }];
+  assert.notEqual(run(0, -550), null);
+  assert.equal(run(0, -550, { pauses: pause(-5, -3) })?.step, -100); // 4 weigh-ins are left in the last week
+  assert.equal(run(0, -550, { pauses: pause(-7, -3) }), null); // and here only 2
+  assert.equal(run(0, -550, { pauses: pause(-14, -8) }), null); // 7 of the 14 days with food are left
+  assert.equal(run(0, -550, { pauses: pause(0, 3) }), null);
+  assert.equal(run(0, -550, { pauses: pause(-1, -1) }), null);
 });
 
 test('active days count as burned, in the part the person has chosen', () => {
